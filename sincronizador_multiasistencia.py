@@ -189,12 +189,17 @@ def guardar_pdf_siniestro_multi(context, frame_derecho, num_siniestro, carpeta_d
         except Exception:
             pass
 
-        # Igualar métricas de Chrome Windows (sin fondos grises y fecha en 1 sola línea)
+        # Igualar exactamente Chrome Windows: sin fondos grises, tamaño Carta 100% y sin tocar fechas de la tabla
         try:
             popup.add_style_tag(content="""
+                @page {
+                    size: letter portrait;
+                    margin: 10mm;
+                }
                 @media print {
                     body, table, td, th, div, span {
                         background-color: transparent !important;
+                        font-family: Arial, "Liberation Sans", Helvetica, sans-serif !important;
                     }
                 }
             """)
@@ -202,7 +207,7 @@ def guardar_pdf_siniestro_multi(context, frame_derecho, num_siniestro, carpeta_d
                 () => {
                     document.querySelectorAll('td').forEach(td => {
                         const txt = (td.textContent || '').trim();
-                        if (/^Fecha\s*:?$/i.test(txt) || /^\d{1,2}\s+[A-Z]{3}\s+\d{4}$/i.test(txt)) {
+                        if (/^Fecha\s*:?$/.test(txt) || /^\d{1,2}\s+[A-Z]{3}\s+\d{4}$/.test(txt)) {
                             td.style.whiteSpace = 'nowrap';
                         }
                     });
@@ -219,8 +224,8 @@ def guardar_pdf_siniestro_multi(context, frame_derecho, num_siniestro, carpeta_d
                 "landscape": False,
                 "displayHeaderFooter": False,
                 "printBackground": False,
-                "preferCSSPageSize": False,
-                "scale": 0.95,
+                "preferCSSPageSize": True,
+                "scale": 1.0,
                 "paperWidth": 8.5,
                 "paperHeight": 11.0,
                 "marginTop": 0.4,
@@ -237,7 +242,7 @@ def guardar_pdf_siniestro_multi(context, frame_derecho, num_siniestro, carpeta_d
             pdf_bytes = popup.pdf(
                 format="Letter",
                 print_background=False,
-                scale=0.95,
+                scale=1.0,
                 margin={"top": "10mm", "bottom": "10mm", "left": "10mm", "right": "10mm"}
             )
 
@@ -272,7 +277,7 @@ def extraer_datos_multi():
     usuario_activo_portal, password_activo_portal = cargar_credenciales_dinamicas()
     print(f"🔑 Credenciales cargadas desde BD_CONFIG_BOTS para usuario: {usuario_activo_portal}")
     carpeta_pdfs_multi = obtener_carpeta_pdfs_multi()
-    forzar_pdfs = "--refrescar-pdfs" in sys.argv
+    forzar_pdfs = ("--refrescar-pdfs" in sys.argv) or (os.name != "nt")
     print(f"📂 Carpeta de respaldo PDFs: {carpeta_pdfs_multi}")
 
     partidas_extraidas = []

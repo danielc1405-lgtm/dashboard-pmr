@@ -8277,8 +8277,13 @@ if permiso_edicion:
 
     cambios_a_guardar = {}
     cambios_bd_compras = {}
+    def fmt_fecha_es_b10(dt_val):
+        meses_es_b10 = {1:'ene', 2:'feb', 3:'mar', 4:'abr', 5:'may', 6:'jun', 7:'jul', 8:'ago', 9:'sep', 10:'oct', 11:'nov', 12:'dic'}
+        dt_p = pd.to_datetime(dt_val)
+        return f"{dt_p.day:02d}/{meses_es_b10[dt_p.month]}/{dt_p.strftime('%y')}"
+
     tz_mx = datetime.timezone(datetime.timedelta(hours=-6))
-    fecha_hoy_sistema = datetime.datetime.now(tz_mx).strftime('%d/%b/%y')
+    fecha_hoy_sistema = fmt_fecha_es_b10(datetime.datetime.now(tz_mx))
 
     if trigger_rem:
         dir_trig = str(trigger_rem.get('direccion_elegida', '')).strip()
@@ -8354,7 +8359,7 @@ if permiso_edicion:
                     nueva_fecha = row.get('Nueva Fecha')
 
                     if pd.notnull(nueva_fecha) and str(nueva_fecha).strip() not in ['', 'NaT', 'None']:
-                        try: fecha_str = pd.to_datetime(nueva_fecha).strftime('%d/%b/%y')
+                        try: fecha_str = fmt_fecha_es_b10(nueva_fecha)
                         except: fecha_str = str(nueva_fecha)
                         cambios_a_guardar.setdefault(k, {})['vencimiento'] = fecha_str
                         if not nuevo_estatus: nuevo_estatus = "EN PROCESAMIENTO"

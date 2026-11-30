@@ -14,7 +14,11 @@ PORTAL_URL = "https://siniestros.bbva.mx/refaccionarias/"
 USUARIO_PORTAL = "PMA5816"
 PASSWORD_PORTAL = "PmrNov1."
 
-meses_map = {'ene': 1, 'feb': 2, 'mar': 3, 'abr': 4, 'may': 5, 'jun': 6, 'jul': 7, 'ago': 8, 'sep': 9, 'oct': 10, 'nov': 11, 'dic': 12}
+meses_map = {
+    'ene': 1, 'jan': 1, 'feb': 2, 'mar': 3, 'abr': 4, 'apr': 4,
+    'may': 5, 'jun': 6, 'jul': 7, 'ago': 8, 'aug': 8,
+    'sep': 9, 'set': 9, 'oct': 10, 'nov': 11, 'dic': 12, 'dec': 12
+}
 
 def cargar_credenciales_dinamicas():
     """Lee el usuario y contraseña vigentes desde BD_CONFIG_BOTS en Google Sheets."""
@@ -71,7 +75,9 @@ def convertir_a_fecha_excel(fecha_raw):
     if match:
         try:
             dia, mes_str, anio = int(match.group(1)), match.group(2)[:3].lower(), int(match.group(3))
-            mes = meses_map.get(mes_str, 8)
+            mes = meses_map.get(mes_str)
+            if not mes:
+                return f_str
             if anio < 100: anio += 2000
             return datetime.datetime(anio, mes, dia)
         except: pass
@@ -533,7 +539,8 @@ def vaciar_a_base_maestra(partidas_web):
         celdas_a_actualizar_uni = []
         celdas_a_actualizar_hist = []
 
-        hoy = datetime.datetime.now()
+        tz_mx = datetime.timezone(datetime.timedelta(hours=-6))
+        hoy = datetime.datetime.now(tz_mx)
 
         for p in partidas_web:
             llave = f"{p['siniestro']}_{p['descripcion']}"

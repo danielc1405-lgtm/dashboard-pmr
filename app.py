@@ -537,6 +537,7 @@ def abrir_popup_monitor():
                         "Informe de Tiempos y SLA por Plaza (Auditoría BBVA)",
                         "Reporte Operativo",
                         "Reporte de Compras (Pendientes y Por Llegar)",
+                        "Reporte de Tesorería / Cuentas por Pagar",
                         "Reporte de Préstamos del Personal"
                     ],
                     key="sel_tipo_rep_pop"
@@ -983,6 +984,342 @@ def abrir_popup_monitor():
                 dp2.download_button("📊 Descargar Préstamos (.XLSX - 1 Hoja Consolidada)", data=b_xlsx_p, file_name=f"Reporte_Prestamos_PMR_{hoy_cal_date.strftime('%d%m%Y')}.xlsx", mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", use_container_width=True)
             else:
                 st.info("No hay registros en GASTOS_EMPLEADOS.")
+
+        # ---------------------------------------------------------------------
+        # 3.5 REPORTE MODULAR DE TESORERÍA / CUENTAS POR PAGAR
+        # ---------------------------------------------------------------------
+        elif st.session_state['reporte_activo_popup'] == "Reporte de Tesorería / Cuentas por Pagar":
+            st.markdown("### 🏦 Reporte de Tesorería / Cuentas por Pagar")
+            st.caption("Activa únicamente los rubros que deseas consultar e imprimir hoy:")
+
+            cc_t1, cc_t2, cc_t3 = st.columns(3)
+            inc_talleres = cc_t1.checkbox("🏢 Pagos a Talleres", value=True, key="chk_tes_talleres")
+            inc_provs = cc_t2.checkbox("🏭 Pagos a Proveedores", value=False, key="chk_tes_provs")
+            inc_personal = cc_t3.checkbox("💸 Préstamos del Personal", value=False, key="chk_tes_pers")
+
+            if not (inc_talleres or inc_provs or inc_personal):
+                st.warning("⚠️ Marca al menos una casilla arriba para generar el reporte.")
+            else:
+                def norm_k_tes(s, d):
+                    return f"{str(s).strip().upper().removesuffix('.0')}_{' '.join(str(d).strip().upper().split())}"
+
+                def money_tes(val):
+                    try: return float(str(val).replace('$', '').replace(',', '').replace('\\', '').strip() or 0.0)
+                    except Exception: return 0.0
+
+                df_tes_u = fetch_seguro_pop("BD_UNIFICADA")
+                df_tes_h = fetch_seguro_pop("BD_HISTORICO")
+                df_tes_c = fetch_seguro_pop("BD_COMPRAS")
+                df_tes_all = pd.concat([df_tes_u, df_tes_h], ignore_index=True) if not df_tes_h.empty else df_tes_u.copy()
+
+                # Mapa de estado real en portal (BD_UNIFICADA + BD_HISTORICO)
+                mapa_portal_tes = {}
+                if not df_tes_all.empty:
+                    cu_id = get_c_pop(df_tes_all, ["SINIESTRO", "PEDIDO"])
+                    cu_pz = get_c_pop(df_tes_all, ["DESCRIPCI", "REFACCI"])
+                    cu_ta = get_c_pop(df_tes_all, ["TALLER", "CDR"])
+                    cu_ma = get_c_pop(df_tes_all, ["MARCA"])
+                    cu_mo = get_c_pop(df_tes_all, ["MODELO"])
+                    cu_pv = get_c_pop(df_tes_all, ["PRECIO", "COSTO"])
+                    cu_es = get_c_pop(df_tes_all, ["ESTATUS", "STATUS"], excluidos=["ENV", "PAGO"])
+                    cu_as = get_c_pop(df_tes_all, ["ASEGURADORA"])
+                    cu_ob = get_c_pop(df_tes_all, ["COMENTARIO", "OBSERVACION"])
+                    for _, ru in df_tes_all.iterrows():
+                        ku = norm_k_tes(ru.get(cu_id, ''), ru.get(cu_pz, ''))
+                        if ku and ku not in mapa_portal_tes:
+                            cia_v = "GNP" if "GNP" in str(ru.get(cu_as, '')).upper() else "MULTI"
+                            m_v, mod_v = str(ru.get(cu_ma, '')).strip(), str(ru.get(cu_mo, '')).strip()
+                            veh_v = mod_v if (m_v and mod_v.upper().startswith(m_v.upper())) else f"{m_v} {mod_v}".strip()
+                            mapa_portal_tes[ku] = {
+                                'cia': cia_v,
+                                'siniestro': str(ru.get(cu_id, '')).strip().removesuffix('.0'),
+                                'taller': str(ru.get(cu_ta, '')).strip(),
+                                'vehiculo': veh_v,
+                                'pieza': str(ru.get(cu_pz, '')).strip(),
+                                'precio_v': money_tes(ru.get(cu_pv, 0)),
+                                'estatus_portal': str(ru.get(cu_es, '')).strip().upper(),
+                                'obs': str(ru.get(cu_ob, '')).replace('nan', '').replace('None', '').strip()
+                            }
+
+                hojas_tes_xlsx = {}
+                bloques_tes_pdf = []
+                total_por_pagar_global = 0.0
+                total_expuesto_talleres = 0.0
+
+                # ---------------- RUBRO 1: PAGOS A TALLERES ----------------
+                if inc_talleres:
+                    st.markdown("---")
+                    st.markdown("#### 🏢 Pagos a Talleres (`PAGO A TALLER`)")
+                    filtro_tall_modo = st.radio(
+                        "Vista de Talleres:",
+                        [
+                            "Activos (Por Pagar + 🔴 Pagado sin Recibo)",
+                            "Solo Por Pagar (Deuda Pendiente)",
+                            "Solo 🔴 Pagado — En espera de Recepción",
+                            "Todos (Incluye 🟢 Cerrados)"
+                        ],
+                        horizontal=True,
+                        key="rad_filtro_tes_tall"
+                    )
+
+                    mapa_compras_tall = {}
+                    if not df_tes_c.empty:
+                        for _, rc in df_tes_c.iterrows():
+                            kc = norm_k_tes(rc.get('Siniestro', ''), rc.get('Descripción Pieza', ''))
+                            pr_c = str(rc.get('Proveedor', '')).strip().upper()
+                            co_c = str(rc.get('Condición Pago', '')).strip().upper()
+                            mapa_compras_tall[kc] = {
+                                'es_taller': pr_c.startswith('TALLER:') or ('PAGO A TALLER' in co_c),
+                                'siniestro': str(rc.get('Siniestro', '')).strip().removesuffix('.0'),
+                                'taller': str(rc.get('Taller', '')).strip(),
+                                'vehiculo': str(rc.get('Vehículo', '')).strip(),
+                                'pieza': str(rc.get('Descripción Pieza', '')).strip(),
+                                'costo': money_tes(rc.get('Costo Compra', 0)),
+                                'estatus_pago': str(rc.get('Estatus Pago', '')).strip().title() or 'Pendiente',
+                                'cia': "GNP" if "GNP" in str(rc.get('Aseguradora', '')).upper() else "MULTI"
+                            }
+
+                    llaves_taller_unicas = set()
+                    for k_p, info_p in mapa_portal_tes.items():
+                        if info_p['estatus_portal'] == "PAGO A TALLER":
+                            llaves_taller_unicas.add(k_p)
+                    for k_c, info_c in mapa_compras_tall.items():
+                        if info_c['es_taller']:
+                            llaves_taller_unicas.add(k_c)
+
+                    filas_tall = []
+                    for kt in llaves_taller_unicas:
+                        ip = mapa_portal_tes.get(kt, {})
+                        ic = mapa_compras_tall.get(kt, {})
+                        cia_f = ip.get('cia') or ic.get('cia', 'MULTI')
+                        if aseg_rep_sel != "TODAS" and cia_f != aseg_rep_sel:
+                            continue
+                        est_portal = ip.get('estatus_portal', 'PAGO A TALLER')
+                        if est_portal in ["CANCELADO", "PÉRDIDA TOTAL", "PERDIDA TOTAL", "PAGO DE DAÑOS"]:
+                            continue
+
+                        ya_recibido_portal = est_portal in ["RECIBIDO", "FACTURADO"]
+                        est_pago = ic.get('estatus_pago', 'Pendiente')
+                        ya_pagado = (est_pago.upper() == 'PAGADO')
+
+                        if ya_pagado and not ya_recibido_portal:
+                            semaforo = "🔴 Pagado — En espera de Recepción"
+                        elif not ya_pagado and ya_recibido_portal:
+                            semaforo = "🟠 Por Pagar (Ya Recibido)"
+                        elif not ya_pagado and not ya_recibido_portal:
+                            semaforo = "🟡 Por Pagar (Sin Recibo)"
+                        else:
+                            semaforo = "🟢 Cerrado (Pagado y Recibido)"
+
+                        filas_tall.append({
+                            'Cía': cia_f,
+                            'Siniestro': ip.get('siniestro') or ic.get('siniestro', ''),
+                            'Taller (CDR)': ip.get('taller') or ic.get('taller', ''),
+                            'Vehículo': ip.get('vehiculo') or ic.get('vehiculo', ''),
+                            'Pieza': ip.get('pieza') or ic.get('pieza', ''),
+                            'Precio Venta ($)': ip.get('precio_v', 0.0),
+                            'Costo / Pago ($)': ic.get('costo', 0.0),
+                            'Estatus Pago': est_pago,
+                            'Semáforo Tesorería': semaforo,
+                            'Observaciones': ip.get('obs', ''),
+                            '_por_pagar': 0.0 if ya_pagado else ic.get('costo', 0.0),
+                            '_sin_recibo': ic.get('costo', 0.0) if (ya_pagado and not ya_recibido_portal) else 0.0,
+                            '_cnt_pagar': 0 if ya_pagado else 1,
+                            '_cnt_sin_rec': 1 if (ya_pagado and not ya_recibido_portal) else 0
+                        })
+
+                    df_tall_det = pd.DataFrame(filas_tall)
+                    if not df_tall_det.empty:
+                        if filtro_tall_modo.startswith("Activos"):
+                            df_tall_det = df_tall_det[df_tall_det['Semáforo Tesorería'] != "🟢 Cerrado (Pagado y Recibido)"].copy()
+                        elif filtro_tall_modo.startswith("Solo Por Pagar"):
+                            df_tall_det = df_tall_det[df_tall_det['Estatus Pago'].str.upper() != "PAGADO"].copy()
+                        elif filtro_tall_modo.startswith("Solo 🔴"):
+                            df_tall_det = df_tall_det[df_tall_det['Semáforo Tesorería'] == "🔴 Pagado — En espera de Recepción"].copy()
+
+                    if not df_tall_det.empty:
+                        df_tall_res = df_tall_det.groupby('Taller (CDR)', as_index=False).agg(
+                            Pzas_Por_Pagar=('_cnt_pagar', 'sum'),
+                            Monto_Por_Pagar=('_por_pagar', 'sum'),
+                            Sin_Recibo_Pzas=('_cnt_sin_rec', 'sum'),
+                            Monto_Sin_Recibo=('_sin_recibo', 'sum')
+                        ).rename(columns={
+                            'Pzas_Por_Pagar': 'Pzas Por Pagar',
+                            'Monto_Por_Pagar': 'Monto Por Pagar ($)',
+                            'Sin_Recibo_Pzas': '🔴 Sin Recibo (Pzas)',
+                            'Monto_Sin_Recibo': '🔴 Monto Sin Recibo ($)'
+                        }).sort_values(by=['Monto Por Pagar ($)', '🔴 Monto Sin Recibo ($)'], ascending=[False, False])
+
+                        df_tall_view = df_tall_det[['Cía', 'Siniestro', 'Taller (CDR)', 'Vehículo', 'Pieza', 'Precio Venta ($)', 'Costo / Pago ($)', 'Estatus Pago', 'Semáforo Tesorería', 'Observaciones']].sort_values(by=['Semáforo Tesorería', 'Taller (CDR)', 'Siniestro'])
+
+                        deuda_t_tot = float(df_tall_res['Monto Por Pagar ($)'].sum())
+                        expuesto_t_tot = float(df_tall_res['🔴 Monto Sin Recibo ($)'].sum())
+                        total_por_pagar_global += deuda_t_tot
+                        total_expuesto_talleres += expuesto_t_tot
+
+                        kt1, kt2, kt3, kt4 = st.columns(4)
+                        kt1.metric("💰 Deuda Pendiente Talleres", f"${deuda_t_tot:,.2f}")
+                        kt2.metric("🔴 Pagado sin Recibo (Expuesto)", f"${expuesto_t_tot:,.2f}")
+                        kt3.metric("🏢 Talleres en Vista", f"{len(df_tall_res)}")
+                        kt4.metric("📦 Partidas", f"{len(df_tall_view)}")
+
+                        st.markdown("**1. Resumen por Taller**")
+                        st.dataframe(df_tall_res, use_container_width=True, hide_index=True)
+                        st.markdown("**2. Detalle por Siniestro y Pieza**")
+                        st.dataframe(df_tall_view, use_container_width=True, hide_index=True)
+
+                        hojas_tes_xlsx["Pagos_a_Talleres"] = [
+                            ("1. RESUMEN DE SALDOS Y EXPOSICIÓN POR TALLER", df_tall_res),
+                            ("2. DESGLOSE DE PAGOS A TALLERES", df_tall_view)
+                        ]
+                        bloques_tes_pdf.append((
+                            "PAGOS A TALLERES - RESUMEN POR TALLER",
+                            df_tall_res,
+                            [('Taller (CDR)', 90), ('Pzas Por Pagar', 32), ('Monto Por Pagar ($)', 46), ('🔴 Sin Recibo (Pzas)', 38), ('🔴 Monto Sin Recibo ($)', 50)]
+                        ))
+                        bloques_tes_pdf.append((
+                            "PAGOS A TALLERES - DESGLOSE POR SINIESTRO",
+                            df_tall_view,
+                            [('Cía', 13), ('Siniestro', 23), ('Taller (CDR)', 42), ('Pieza', 52), ('Precio Venta ($)', 24), ('Costo / Pago ($)', 24), ('Estatus Pago', 21), ('Semáforo Tesorería', 50), ('Observaciones', 26)]
+                        ))
+                    else:
+                        st.success("✅ No hay registros de Pagos a Talleres con los filtros seleccionados.")
+
+                # ---------------- RUBRO 2: PAGOS A PROVEEDORES ----------------
+                if inc_provs:
+                    st.markdown("---")
+                    st.markdown("#### 🏭 Pagos Pendientes a Proveedores")
+                    filas_pr = []
+                    if not df_tes_c.empty:
+                        for _, rc in df_tes_c.iterrows():
+                            pr_v = str(rc.get('Proveedor', '')).strip()
+                            cond_v = str(rc.get('Condición Pago', '')).strip()
+                            est_p_v = str(rc.get('Estatus Pago', '')).strip()
+                            if not pr_v or pr_v.upper() in ['NAN', 'NONE', 'INVENTARIO'] or pr_v.upper().startswith('TALLER:') or 'PAGO A TALLER' in cond_v.upper():
+                                continue
+                            if est_p_v.upper() == 'PAGADO':
+                                continue
+                            kc = norm_k_tes(rc.get('Siniestro', ''), rc.get('Descripción Pieza', ''))
+                            ip = mapa_portal_tes.get(kc, {})
+                            if ip.get('estatus_portal', '') in ["CANCELADO", "PÉRDIDA TOTAL", "PERDIDA TOTAL", "PAGO DE DAÑOS"]:
+                                continue
+                            cia_p = ip.get('cia') or ("GNP" if "GNP" in str(rc.get('Aseguradora', '')).upper() else "MULTI")
+                            if aseg_rep_sel != "TODAS" and cia_p != aseg_rep_sel:
+                                continue
+                            filas_pr.append({
+                                'Cía': cia_p,
+                                'Siniestro': str(rc.get('Siniestro', '')).strip().removesuffix('.0'),
+                                'Taller (CDR)': str(rc.get('Taller', '')).strip(),
+                                'Pieza': str(rc.get('Descripción Pieza', '')).strip(),
+                                'Proveedor': pr_v,
+                                'Costo Compra ($)': money_tes(rc.get('Costo Compra', 0)),
+                                'Fecha Compra': str(rc.get('Fecha Compra', '')).strip(),
+                                'Condición Pago': cond_v,
+                                'Estatus Pago': est_p_v or 'Pendiente',
+                                'Recibido Almacén': str(rc.get('Recibido', '')).strip()
+                            })
+                    df_pr_det = pd.DataFrame(filas_pr)
+                    if not df_pr_det.empty:
+                        df_pr_res = df_pr_det.groupby('Proveedor', as_index=False).agg(
+                            Partidas_Pendientes=('Costo Compra ($)', 'count'),
+                            Monto_Por_Pagar=('Costo Compra ($)', 'sum')
+                        ).rename(columns={'Partidas_Pendientes': 'Partidas Pendientes', 'Monto_Por_Pagar': 'Monto Por Pagar ($)'}).sort_values(by='Monto Por Pagar ($)', ascending=False)
+
+                        deuda_pr_tot = float(df_pr_res['Monto Por Pagar ($)'].sum())
+                        total_por_pagar_global += deuda_pr_tot
+
+                        kpr1, kpr2, kpr3 = st.columns(3)
+                        kpr1.metric("💰 Deuda Pendiente Proveedores", f"${deuda_pr_tot:,.2f}")
+                        kpr2.metric("🏭 Proveedores con Saldo", f"{len(df_pr_res)}")
+                        kpr3.metric("📦 Partidas por Liquidar", f"{len(df_pr_det)}")
+
+                        st.markdown("**1. Resumen por Proveedor**")
+                        st.dataframe(df_pr_res, use_container_width=True, hide_index=True)
+                        st.markdown("**2. Detalle de Compras Pendientes de Pago**")
+                        st.dataframe(df_pr_det.sort_values(by=['Proveedor', 'Siniestro']), use_container_width=True, hide_index=True)
+
+                        hojas_tes_xlsx["Pagos_Proveedores"] = [
+                            ("1. RESUMEN DE ADEUDO POR PROVEEDOR", df_pr_res),
+                            ("2. DESGLOSE DE COMPRAS PENDIENTES DE PAGO", df_pr_det)
+                        ]
+                        bloques_tes_pdf.append((
+                            "PAGOS A PROVEEDORES - RESUMEN",
+                            df_pr_res,
+                            [('Proveedor', 110), ('Partidas Pendientes', 45), ('Monto Por Pagar ($)', 55)]
+                        ))
+                        bloques_tes_pdf.append((
+                            "PAGOS A PROVEEDORES - DESGLOSE",
+                            df_pr_det,
+                            [('Cía', 13), ('Siniestro', 24), ('Taller (CDR)', 40), ('Pieza', 52), ('Proveedor', 46), ('Costo Compra ($)', 26), ('Fecha Compra', 24), ('Condición Pago', 28), ('Estatus Pago', 22)]
+                        ))
+                    else:
+                        st.success("✅ No hay pagos pendientes a proveedores.")
+
+                # ---------------- RUBRO 3: PRÉSTAMOS DEL PERSONAL ----------------
+                if inc_personal:
+                    st.markdown("---")
+                    st.markdown("#### 💸 Reembolsos Pendientes al Personal")
+                    df_gp_t = fetch_seguro_pop("GASTOS_EMPLEADOS")
+                    if not df_gp_t.empty:
+                        df_gp_t['Monto ($)'] = df_gp_t.get('Monto', pd.Series([0]*len(df_gp_t))).apply(money_tes)
+                        df_gp_tp = df_gp_t[df_gp_t.get('Estado', pd.Series(['']*len(df_gp_t))).astype(str).str.upper() == 'PENDIENTE REEMBOLSO'].copy()
+                    else:
+                        df_gp_tp = pd.DataFrame()
+
+                    if not df_gp_tp.empty:
+                        df_pers_res = df_gp_tp.groupby('Empleado', as_index=False).agg(
+                            Gastos_Pendientes=('Monto ($)', 'count'),
+                            Total_Adeudado=('Monto ($)', 'sum')
+                        ).rename(columns={'Gastos_Pendientes': 'Gastos Pendientes (Cant.)', 'Total_Adeudado': 'Total Adeudado ($)'}).sort_values(by='Total Adeudado ($)', ascending=False)
+
+                        df_pers_det = pd.DataFrame({
+                            'Fecha': df_gp_tp.get('Fecha', pd.Series(dtype=str)),
+                            'Empleado': df_gp_tp.get('Empleado', pd.Series(dtype=str)),
+                            'Método de Pago': df_gp_tp.get('Método de Pago', pd.Series(dtype=str)),
+                            'Proveedor / Negocio': df_gp_tp.get('Proveedor', pd.Series(dtype=str)),
+                            'Siniestro': df_gp_tp.get('Siniestro', pd.Series(dtype=str)),
+                            'Refacción / Concepto': df_gp_tp.get('Refacción', pd.Series(dtype=str)),
+                            'Monto ($)': df_gp_tp.get('Monto ($)', pd.Series(dtype=float))
+                        })
+
+                        deuda_pers_tot = float(df_pers_det['Monto ($)'].sum())
+                        total_por_pagar_global += deuda_pers_tot
+
+                        st.metric("💰 Total Reembolsos Pendientes Personal", f"${deuda_pers_tot:,.2f}")
+                        st.dataframe(df_pers_res, use_container_width=True, hide_index=True)
+                        st.dataframe(df_pers_det, use_container_width=True, hide_index=True)
+
+                        hojas_tes_xlsx["Prestamos_Personal"] = [
+                            ("1. RESUMEN POR EMPLEADO", df_pers_res),
+                            ("2. DESGLOSE PENDIENTE DE REEMBOLSO", df_pers_det)
+                        ]
+                        bloques_tes_pdf.append((
+                            "PRÉSTAMOS DEL PERSONAL - RESUMEN",
+                            df_pers_res,
+                            [('Empleado', 80), ('Gastos Pendientes (Cant.)', 55), ('Total Adeudado ($)', 55)]
+                        ))
+                        bloques_tes_pdf.append((
+                            "PRÉSTAMOS DEL PERSONAL - DESGLOSE",
+                            df_pers_det,
+                            [('Fecha', 25), ('Empleado', 32), ('Método de Pago', 32), ('Proveedor / Negocio', 52), ('Siniestro', 28), ('Refacción / Concepto', 72), ('Monto ($)', 28)]
+                        ))
+                    else:
+                        st.success("✅ No hay reembolsos pendientes al personal.")
+
+                # ---------------- DESCARGAS DINÁMICAS SEGÚN CASILLAS ----------------
+                if hojas_tes_xlsx:
+                    st.markdown("---")
+                    etiquetas_sel = [n for n, b in [("Talleres", inc_talleres), ("Proveedores", inc_provs), ("Personal", inc_personal)] if b]
+                    sufijo_arch = "_".join(etiquetas_sel)
+                    sub_tes = f"Corte: {hoy_cal_date.strftime('%d/%m/%Y')} | Rubros: {', '.join(etiquetas_sel)} | Total Por Pagar: ${total_por_pagar_global:,.2f}"
+                    if inc_talleres:
+                        sub_tes += f" | Pagado sin Recibo: ${total_expuesto_talleres:,.2f}"
+
+                    b_pdf_tes = crear_pdf_tablas_apiladas("REPORTE DE TESORERÍA Y CUENTAS POR PAGAR", sub_tes, bloques_tes_pdf)
+                    b_xlsx_tes = generar_excel_corporativo_pmr(hojas_tes_xlsx, f"Tesorería ({', '.join(etiquetas_sel)})")
+                    dt1, dt2 = st.columns(2)
+                    dt1.download_button(f"🖨️ Descargar Tesorería — {sufijo_arch} (PDF)", data=b_pdf_tes, file_name=f"Tesoreria_{sufijo_arch}_{hoy_cal_date.strftime('%d%m%Y')}.pdf", mime="application/pdf", type="primary", use_container_width=True)
+                    dt2.download_button(f"📊 Descargar Tesorería — {sufijo_arch} (.XLSX)", data=b_xlsx_tes, file_name=f"Tesoreria_{sufijo_arch}_{hoy_cal_date.strftime('%d%m%Y')}.xlsx", mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", use_container_width=True)
 
         # ---------------------------------------------------------------------
         # 4. INFORME DETALLADO DE TIEMPOS Y SLA POR PLAZA / TALLER / SINIESTRO
@@ -4109,14 +4446,16 @@ elif vista_actual == "⚙️ Panel Operativo":
         df_compras_temp['LLAVE_COMP'] = df_compras_temp.apply(lambda r: generar_llave_temp(r.get('Siniestro',''), r.get('Descripción Pieza','')), axis=1)
         dict_prov = dict(zip(df_compras_temp['LLAVE_COMP'], df_compras_temp['Proveedor']))
         dict_costo = dict(zip(df_compras_temp['LLAVE_COMP'], df_compras_temp['Costo Compra']))
+        dict_est_pago = dict(zip(df_compras_temp['LLAVE_COMP'], df_compras_temp.get('Estatus Pago', pd.Series(['']*len(df_compras_temp)))))
         df_filtrado['LLAVE_TEMP'] = df_filtrado.apply(lambda r: generar_llave_temp(r.get(col_id,''), r.get(col_desc,'')), axis=1)
         df_filtrado['Proveedor'] = df_filtrado['LLAVE_TEMP'].map(dict_prov).fillna("")
         def safe_float(v):
             try: return float(str(v).replace('$', '').replace(',', '').strip())
             except: return 0.0
         df_filtrado['Costo Compra'] = df_filtrado['LLAVE_TEMP'].map(dict_costo).apply(safe_float)
+        df_filtrado['Pago_Liquidado'] = df_filtrado['LLAVE_TEMP'].map(dict_est_pago).fillna("").astype(str).str.strip().str.upper() == "PAGADO"
     else:
-        df_filtrado['Proveedor'] = ""; df_filtrado['Costo Compra'] = 0.0
+        df_filtrado['Proveedor'] = ""; df_filtrado['Costo Compra'] = 0.0; df_filtrado['Pago_Liquidado'] = False
 
     base_config = {}
     if col_id and col_id in df_filtrado.columns: base_config[col_id] = st.column_config.TextColumn("Pedido / Siniestro", disabled=True)
@@ -4291,14 +4630,30 @@ elif vista_actual == "⚙️ Panel Operativo":
 
             if permiso_edicion:
                 df_por_recibir['Marcar Recibido'] = False
-                cols_visibles = [c for c in [col_id, 'Vehiculo_Info', col_taller, col_cant, col_desc, col_origen, col_precio, col_estatus] if c in df_por_recibir.columns] + ['Marcar Recibido'] + [c for c in [col_paqueteria, col_guia] + col_fecha_lista + [col_comentarios] if c in df_por_recibir.columns]
+                cols_visibles = (
+                    [c for c in [col_id, 'Vehiculo_Info', col_taller, col_cant, col_desc, col_origen, col_precio, col_estatus] if c in df_por_recibir.columns]
+                    + ['Costo Compra', 'Pago_Liquidado', 'Marcar Recibido']
+                    + [c for c in [col_paqueteria, col_guia] + col_fecha_lista + [col_comentarios] if c in df_por_recibir.columns]
+                )
                 config_cobro = base_config.copy()
-                config_cobro.update({"Marcar Recibido": st.column_config.CheckboxColumn("🏁 Marcar Recibido", default=False)})
-                df_editado_cobro = st.data_editor(df_por_recibir[cols_visibles], column_config=config_cobro, disabled=[c for c in cols_visibles if c not in ['Marcar Recibido', col_comentarios]], hide_index=True, use_container_width=True, key="ed_cobro")
+                config_cobro.update({
+                    "Costo Compra": st.column_config.NumberColumn("💲 Costo ($)", format="%.2f", min_value=0.0, step=0.01),
+                    "Pago_Liquidado": st.column_config.CheckboxColumn("💳 Pagado", default=False, help="Marca cuando ya transferiste al taller o proveedor (deja la pieza aquí esperando Recibido en portal)."),
+                    "Marcar Recibido": st.column_config.CheckboxColumn("🏁 Marcar Recibido", default=False)
+                })
+                cols_edit_cobro = ['Costo Compra', 'Pago_Liquidado', 'Marcar Recibido', col_comentarios]
+                df_editado_cobro = st.data_editor(
+                    df_por_recibir[cols_visibles],
+                    column_config=config_cobro,
+                    disabled=[c for c in cols_visibles if c not in cols_edit_cobro],
+                    hide_index=True,
+                    use_container_width=True,
+                    key="ed_cobro"
+                )
                 for col in df_por_recibir.columns: 
                     if col not in df_editado_cobro.columns: df_editado_cobro[col] = df_por_recibir[col].values
             else:
-                cols_visibles = [c for c in [col_id, 'Vehiculo_Info', col_taller, col_cant, col_desc, col_origen, col_precio, col_paqueteria, col_guia] + col_fecha_lista + [col_comentarios] if c in df_por_recibir.columns]
+                cols_visibles = [c for c in [col_id, 'Vehiculo_Info', col_taller, col_cant, col_desc, col_origen, col_precio, col_estatus, 'Costo Compra', 'Pago_Liquidado', col_paqueteria, col_guia] + col_fecha_lista + [col_comentarios] if c in df_por_recibir.columns]
                 st.dataframe(df_por_recibir[cols_visibles], column_config=base_config, hide_index=True, use_container_width=True)
         else:
             st.info("No hay partidas pendientes de recepción en portal para esta aseguradora.")
@@ -7916,7 +8271,8 @@ if permiso_edicion:
                     c_cp_f = 0.0
                 compras_previas_map[k_cp] = {
                     'prov': str(r_cp.get('Proveedor', '')).strip(),
-                    'costo': round(c_cp_f, 2)
+                    'costo': round(c_cp_f, 2),
+                    'estatus_pago': str(r_cp.get('Estatus Pago', '')).strip().upper()
                 }
 
     cambios_a_guardar = {}
@@ -7962,13 +8318,19 @@ if permiso_edicion:
                         cambios_a_guardar[k]['fecha_confi'] = fecha_hoy_sistema
                 if comentario_actual != orig['comentario']: cambios_a_guardar.setdefault(k, {})['comentario'] = comentario_actual
 
-                # --- AQUÍ ENTRA LA MAGIA PARA CREAR LA COMPRA DIRECTO AL CONFIRMAR ---
+                # --- CREAR REGISTRO EN BD_COMPRAS (PROVEEDOR O PAGO A TALLER) ---
                 prov_conf = str(row.get('Proveedor', '')).strip()
-                if prov_conf not in ['', 'None', 'nan'] and nuevo_estatus != "CANCELADO":
+                es_pago_taller_conf = bool(row.get('Pago_Danos')) or nuevo_estatus == "PAGO A TALLER"
+                if (prov_conf not in ['', 'None', 'nan'] or es_pago_taller_conf) and nuevo_estatus != "CANCELADO":
+                    taller_limp_c = str(row.get(col_taller, '')).strip()
+                    prov_final_c = prov_conf if prov_conf not in ['', 'None', 'nan'] else f"TALLER: {taller_limp_c.upper()}"
                     cambios_a_guardar.setdefault(k, {})['crear_compra'] = True
-                    cambios_a_guardar[k]['compra_prov'] = prov_conf
+                    cambios_a_guardar[k]['compra_prov'] = prov_final_c
                     cambios_a_guardar[k]['compra_costo'] = str(row.get('Costo Compra', '0')).strip()
-                    cambios_a_guardar[k]['compra_taller'] = str(row.get(col_taller, '')).strip()
+                    cambios_a_guardar[k]['compra_taller'] = taller_limp_c
+                    if es_pago_taller_conf and prov_conf in ['', 'None', 'nan']:
+                        cambios_a_guardar[k]['compra_es_taller'] = True
+                        cambios_a_guardar[k]['compra_estatus_pago'] = 'Pendiente'
                     
                     # Armar vehículo homologado
                     v_info = str(row.get('Vehiculo_Info', '')).strip()
@@ -8045,6 +8407,43 @@ if permiso_edicion:
                     cambios_a_guardar[k]['fecha_recibido'] = fecha_hoy_sistema
                 comentario_actual = str(row.get(col_comentarios, '')).strip()
                 if comentario_actual != orig['comentario']: cambios_a_guardar.setdefault(k, {})['comentario'] = comentario_actual
+
+                # Control de Costo y Estatus Pago desde Panel Operativo -> Por Recibir
+                if 'Pago_Liquidado' in df_editado_cobro.columns or 'Costo Compra' in df_editado_cobro.columns:
+                    prev_cp = compras_previas_map.get(k)
+                    try:
+                        costo_cb_num = round(float(str(row.get('Costo Compra', '0')).replace('$', '').replace(',', '').strip() or 0.0), 2)
+                    except Exception:
+                        costo_cb_num = 0.0
+                    pagado_cb = bool(row.get('Pago_Liquidado', False))
+                    nuevo_est_pago = "Pagado" if pagado_cb else "Pendiente"
+
+                    if prev_cp is not None:
+                        hubo_cambio_pago = (nuevo_est_pago.upper() != prev_cp.get('estatus_pago', ''))
+                        hubo_cambio_costo = (costo_cb_num != prev_cp.get('costo', 0.0))
+                        if hubo_cambio_pago or hubo_cambio_costo:
+                            cambios_bd_compras.setdefault(k, {})
+                            if hubo_cambio_costo:
+                                cambios_bd_compras[k]['costo'] = str(costo_cb_num)
+                            if hubo_cambio_pago:
+                                cambios_bd_compras[k]['estatus_pago'] = nuevo_est_pago
+                    else:
+                        if costo_cb_num > 0 or pagado_cb:
+                            taller_cb = str(row.get(col_taller, '')).strip()
+                            v_info_cb = str(row.get('Vehiculo_Info', '')).strip()
+                            partes_cb = v_info_cb.split(' | ')
+                            v_auto_cb = partes_cb[0].strip() if len(partes_cb) > 0 else v_info_cb
+                            v_ano_cb = partes_cb[1].strip() if len(partes_cb) > 1 else ""
+                            v_vin_cb = str(row.get(col_vin, '')).strip() if col_vin and col_vin in row else ""
+                            veh_hom_cb = " | ".join([p for p in [v_auto_cb, v_ano_cb, v_vin_cb] if p and p not in ['NAN', 'NONE']])
+
+                            cambios_a_guardar.setdefault(k, {})['crear_compra'] = True
+                            cambios_a_guardar[k]['compra_es_taller'] = True
+                            cambios_a_guardar[k]['compra_prov'] = f"TALLER: {taller_cb.upper()}"
+                            cambios_a_guardar[k]['compra_costo'] = str(costo_cb_num)
+                            cambios_a_guardar[k]['compra_taller'] = taller_cb
+                            cambios_a_guardar[k]['compra_vehiculo'] = veh_hom_cb
+                            cambios_a_guardar[k]['compra_estatus_pago'] = nuevo_est_pago
 
         if 'df_editado_transito_op' in locals() and not df_editado_transito_op.empty:
             for _, row in df_editado_transito_op.iterrows():
@@ -8127,18 +8526,24 @@ if permiso_edicion:
                     if asig_actual and asig_actual != orig['asignacion_db']: cambios_a_guardar.setdefault(k, {})['asignacion'] = asig_actual
                     
                     prov_asignado = str(row.get('Proveedor', '')).strip()
+                    es_pago_taller_asig = bool(row.get('Pago_Danos')) or cambios_a_guardar.get(k, {}).get('estatus') == "PAGO A TALLER"
                     try:
                         costo_asig_num = round(float(str(row.get('Costo Compra', '0')).replace('$', '').replace(',', '').strip() or 0.0), 2)
                     except Exception:
                         costo_asig_num = 0.0
                     prev_cp = compras_previas_map.get(k, {'prov': '', 'costo': 0.0})
-                    cambio_compra_real = (prov_asignado != prev_cp['prov']) or (costo_asig_num != prev_cp['costo'])
+                    cambio_compra_real = (prov_asignado != prev_cp['prov']) or (costo_asig_num != prev_cp['costo']) or es_pago_taller_asig
 
-                    if prov_asignado != '' and cambio_compra_real and cambios_a_guardar.get(k, {}).get('estatus', orig['estatus_db']) != "CANCELADO":
+                    if (prov_asignado != '' or es_pago_taller_asig) and cambio_compra_real and cambios_a_guardar.get(k, {}).get('estatus', orig['estatus_db']) != "CANCELADO":
+                        taller_asig_c = str(row.get(col_taller, '')).strip()
+                        prov_final_asig = prov_asignado if prov_asignado not in ['', 'None', 'nan'] else f"TALLER: {taller_asig_c.upper()}"
                         cambios_a_guardar.setdefault(k, {})['crear_compra'] = True
-                        cambios_a_guardar[k]['compra_prov'] = prov_asignado
+                        cambios_a_guardar[k]['compra_prov'] = prov_final_asig
                         cambios_a_guardar[k]['compra_costo'] = str(row.get('Costo Compra', '0')).strip()
-                        cambios_a_guardar[k]['compra_taller'] = str(row.get(col_taller, '')).strip()
+                        cambios_a_guardar[k]['compra_taller'] = taller_asig_c
+                        if es_pago_taller_asig and prov_asignado in ['', 'None', 'nan']:
+                            cambios_a_guardar[k]['compra_es_taller'] = True
+                            cambios_a_guardar[k]['compra_estatus_pago'] = 'Pendiente'
                         
                         v_info = str(row.get('Vehiculo_Info', '')).strip()
                         partes = v_info.split(' | ')
@@ -8434,6 +8839,10 @@ if permiso_edicion:
                                         datos_comp[i][i_tiempo] = '10'; datos_comp[i][i_cond_pago] = 'Pago en Plataforma'; datos_comp[i][i_dias_cred] = '0'
                                     elif po_prov == 'MERCADO LIBRE':
                                         datos_comp[i][i_tiempo] = '5'; datos_comp[i][i_cond_pago] = 'Pago en Plataforma'; datos_comp[i][i_dias_cred] = '0'
+                                    elif v_po.get('compra_es_taller') or po_prov.upper().startswith('TALLER:'):
+                                        datos_comp[i][i_tiempo] = '0'; datos_comp[i][i_cond_pago] = 'Pago a Taller'; datos_comp[i][i_dias_cred] = '0'; datos_comp[i][i_rec] = 'SI'
+                                        if v_po.get('compra_estatus_pago'):
+                                            datos_comp[i][i_est_pago] = v_po['compra_estatus_pago']
                                     if po_costo and po_costo not in ['None', 'nan', '']:
                                         datos_comp[i][i_costo] = po_costo
 
@@ -8505,6 +8914,10 @@ if permiso_edicion:
                                         eta_calc = '10'; cond_pago_calc = 'Pago en Plataforma'; dias_cred_calc = '0'
                                     elif nombre_prov_completo == 'MERCADO LIBRE':
                                         eta_calc = '5'; cond_pago_calc = 'Pago en Plataforma'; dias_cred_calc = '0'
+                                    elif v.get('compra_es_taller') or nombre_prov_completo.upper().startswith('TALLER:'):
+                                        eta_calc = '0'; cond_pago_calc = 'Pago a Taller'; dias_cred_calc = '0'
+                                        n_row[i_rec] = 'SI'
+                                        n_row[i_est_pago] = v.get('compra_estatus_pago', 'Pendiente')
                                     n_row[i_prov] = nombre_prov_completo; n_row[i_tiempo] = eta_calc if eta_calc else '0'
                                     n_row[i_cond_pago] = cond_pago_calc; n_row[i_dias_cred] = dias_cred_calc
                                     nuevas_filas.append(n_row)

@@ -3939,23 +3939,79 @@ elif vista_actual == "🚚 Operación del Día":
             )
             
             seleccion_borrar = ed_destinos[ed_destinos['Eliminar'] == True]
-            if not seleccion_borrar.empty:
-                ids_borrar = set(df_resumen.loc[seleccion_borrar.index, 'ID_RUTA'].astype(str).str.strip())
-                if st.button("🗑️ Eliminar", type="primary", key="btn_del_ruta_op"):
-                    with st.spinner("Eliminando de la ruta..."):
-                        try:
-                            idx_id_r = [str(h).strip().upper() for h in datos_rutas[0]].index("ID_RUTA")
-                            filas_conservar = [datos_rutas[0]] + [
-                                fila_r for fila_r in datos_rutas[1:]
-                                if not (len(fila_r) > idx_id_r and str(fila_r[idx_id_r]).strip() in ids_borrar)
-                            ]
-                            ws_rutas.clear()
-                            ws_rutas.update(range_name='A1', values=filas_conservar, value_input_option='USER_ENTERED')
-                            st.toast("Visita(s) eliminada(s)", icon="🗑️")
-                            time.sleep(0.6)
-                            st.rerun()
-                        except Exception as e_del:
-                            st.error(f"Error al eliminar: {e_del}")
+if not seleccion_borrar.empty:
+    ids_borrar = set(df_resumen.loc[seleccion_borrar.index, 'ID_RUTA'].astype(str).str.strip())
+    if st.button("🗑️ Eliminar", type="primary", key="btn_del_ruta_op"):
+        with st.spinner("Eliminando de la ruta..."):
+            try:
+                headers_rut_up = [str(h).strip().upper() for h in datos_rutas[0]]
+                idx_id_r = headers_rut_up.index("ID_RUTA")
+                idx_tipo_r = headers_rut_up.index("TIPO_OPERACION") if "TIPO_OPERACION" in headers_rut_up else -1
+                idx_sin_r = headers_rut_up.index("SINIESTRO") if "SINIESTRO" in headers_rut_up else -1
+                idx_pza_r = headers_rut_up.index("PIEZA") if "PIEZA" in headers_rut_up else -1
+                idx_est_r = headers_rut_up.index("ESTATUS") if "ESTATUS" in headers_rut_up else -1
+
+                def _norm_sin_r(v):
+                    return str(v).strip().upper().removesuffix('.0')
+
+                def _norm_pza_r(v):
+                    return ' '.join(re.sub(r'^\d+\s*x\s+', '', str(v).strip(), flags=re.IGNORECASE).upper().split())
+
+                piezas_revertir_compras = set()
+                filas_conservar = [datos_rutas[0]]
+                for fila_r in datos_rutas[1:]:
+                    if len(fila_r) > idx_id_r and str(fila_r[idx_id_r]).strip() in ids_borrar:
+                        tipo_f = str(fila_r[idx_tipo_r]).strip().upper() if idx_tipo_r >= 0 and len(fila_r) > idx_tipo_r else ""
+                        est_f = str(fila_r[idx_est_r]).strip().upper() if idx_est_r >= 0 and len(fila_r) > idx_est_r else ""
+                        if tipo_f == "COMPRA" and est_f != "COMPLETADO":
+                            sin_f = _norm_sin_r(fila_r[idx_sin_r]) if idx_sin_r >= 0 and len(fila_r) > idx_sin_r else ""
+                            pza_f = _norm_pza_r(fila_r[idx_pza_r]) if idx_pza_r >= 0 and len(fila_r) > idx_pza_r else ""
+                            if sin_f and pza_f:
+                                piezas_revertir_compras.add((sin_f, pza_f))
+                    else:
+                        filas_conservar.append(fila_r)
+
+                ws_rutas.clear()
+                ws_rutas.update(range_name='A1', values=filas_conservar, value_input_option='USER_ENTERED')
+
+                piezas_devueltas_cnt = 0
+                if piezas_revertir_compras:
+                    try:
+                        ws_comp_rev = ws_rutas.spreadsheet.worksheet("BD_COMPRAS")
+                        datos_c_rev = ws_comp_rev.get_all_values()
+                        if len(datos_c_rev) > 1:
+                            headers_c_up = [str(h).strip().upper() for h in datos_c_rev[0]]
+                            i_sin_c = next((i for i, h in enumerate(headers_c_up) if "SINIESTRO" in h or "PEDIDO" in h), -1)
+                            i_pza_c = next((i for i, h in enumerate(headers_c_up) if "DESCRIPCI" in h or "PIEZA" in h), -1)
+                            i_rec_c = next((i for i, h in enumerate(headers_c_up) if "RECIBIDO" in h), -1)
+                            if i_sin_c >= 0 and i_pza_c >= 0 and i_rec_c >= 0:
+                                celdas_rev = []
+                                for r_idx_c, r_c in enumerate(datos_c_rev[1:], start=2):
+                                    s_c = _norm_sin_r(r_c[i_sin_c]) if len(r_c) > i_sin_c else ""
+                                    p_c = _norm_pza_r(r_c[i_pza_c]) if len(r_c) > i_pza_c else ""
+                                    rec_act = str(r_c[i_rec_c]).strip().upper() if len(r_c) > i_rec_c else ""
+                                    if rec_act in ["SI", "SÍ", "EN RUTA"]:
+                                        coincide = (s_c, p_c) in piezas_revertir_compras or any(
+                                            s_c == sr and len(pr) >= 12 and (p_c.startswith(pr) or pr.startswith(p_c))
+                                            for sr, pr in piezas_revertir_compras
+                                        )
+                                        if coincide:
+                                            celdas_rev.append(gspread.Cell(row=r_idx_c, col=i_rec_c + 1, value="NO"))
+                                if celdas_rev:
+                                    ws_comp_rev.update_cells(celdas_rev, value_input_option='USER_ENTERED')
+                                    piezas_devueltas_cnt = len(celdas_rev)
+                    except Exception as e_rev_c:
+                        st.warning(f"Ruta eliminada, pero no se pudo revertir BD_COMPRAS: {e_rev_c}")
+
+                st.cache_data.clear()
+                if piezas_devueltas_cnt > 0:
+                    st.toast(f"Visita(s) eliminada(s) y {piezas_devueltas_cnt} pieza(s) devuelta(s) a Compras (Recibido = NO)", icon="🔄")
+                else:
+                    st.toast("Visita(s) eliminada(s)", icon="🗑️")
+                time.sleep(0.6)
+                st.rerun()
+            except Exception as e_del:
+                st.error(f"Error al eliminar: {e_del}")
             
             # --- APARTADO PARA REVIVIR COMPLETADAS POR ERROR DESDE EL DASHBOARD ---
             df_comp_hoy = df_resumen[df_resumen['ESTATUS'].astype(str).str.upper() == 'COMPLETADO'].copy()

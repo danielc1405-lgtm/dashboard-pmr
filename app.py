@@ -4688,7 +4688,7 @@ elif vista_actual == "⚙️ Panel Operativo":
 
     # 3. PESTAÑA: VENCIMIENTOS ATRASADOS
     with tab_po_vatr:
-            if not df_atrasadas.empty:
+        if not df_atrasadas.empty:
             if permiso_edicion:
                 df_atrasadas['Pend_Envio'] = False; df_atrasadas['Cancelar'] = False; df_atrasadas['Nueva Fecha'] = pd.NaT
                 cols_visibles = [c for c in [col_id, 'Vehiculo_Info', col_taller, col_cant, col_desc, col_precio, col_vencimiento] if c in df_atrasadas.columns] + ['Pend_Envio', 'Cancelar', 'Nueva Fecha'] + [c for c in [col_paqueteria, col_guia, col_comentarios] if c in df_atrasadas.columns]
@@ -4704,8 +4704,8 @@ elif vista_actual == "⚙️ Panel Operativo":
             else:
                 cols_visibles = [c for c in [col_id, 'Vehiculo_Info', col_taller, col_cant, col_desc, col_precio, col_vencimiento, col_paqueteria, col_guia, col_comentarios] if c in df_atrasadas.columns]
                 st.dataframe(df_atrasadas[cols_visibles], column_config=base_config, hide_index=True, use_container_width=True)
-    else:
-        st.success("✅ Sin vencimientos atrasados.")
+        else:
+            st.success("✅ Sin vencimientos atrasados.")
 
     # 4. PESTAÑA: POR RECIBIR (ENTREGADOS EN CDR / PAGO A TALLER)
     with tab_po_recib:

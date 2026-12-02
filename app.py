@@ -4752,12 +4752,12 @@ elif vista_actual == "⚙️ Panel Operativo":
         dfs_editados = []
         if not df_asignados.empty:
             if col_estatus:
-            estatus_upper = df_asignados[col_estatus].astype(str).str.upper()
-            df_asignados['Entregado'] = estatus_upper.str.contains("ENTREGADO")
-            df_asignados['Recibido'] = estatus_upper.str.contains("RECIBIDO")
-            df_asignados['Pend_Envio'] = estatus_upper.str.contains("PEND\\. ENV")
-            df_asignados['Cancelar'] = estatus_upper.str.contains("CANCELADO")
-            df_asignados['Pago_Danos'] = estatus_upper.str.contains("PAGO DE DAÑOS")
+                estatus_upper = df_asignados[col_estatus].astype(str).str.upper()
+                df_asignados['Entregado'] = estatus_upper.str.contains("ENTREGADO")
+                df_asignados['Recibido'] = estatus_upper.str.contains("RECIBIDO")
+                df_asignados['Pend_Envio'] = estatus_upper.str.contains("PEND\\. ENV")
+                df_asignados['Cancelar'] = estatus_upper.str.contains("CANCELADO")
+                df_asignados['Pago_Danos'] = estatus_upper.str.contains("PAGO DE DAÑOS")
             
             for taller, df_taller in df_asignados.groupby(col_taller):
                 n_sin_t = df_taller['Agrupador_Visual'].nunique()
@@ -8595,16 +8595,16 @@ if permiso_edicion:
                     orig = originales.get(k, {'comentario': '', 'paqueteria': '', 'guia': '', 'estatus_db': '', 'remision_bool': False, 'vencimiento_db': '', 'asignacion_db': ''})
                     
                     if row.get('Cancelar') and 'estatus' not in cambios_a_guardar.get(k, {}): 
-                                cambios_a_guardar.setdefault(k, {})['estatus'] = "CANCELADO"
-                            elif row.get('Pago_Danos') and 'estatus' not in cambios_a_guardar.get(k, {}): 
-                                cambios_a_guardar.setdefault(k, {})['estatus'] = "PAGO A TALLER"
-                            elif row.get('Recibido') and 'estatus' not in cambios_a_guardar.get(k, {}): 
-                                cambios_a_guardar.setdefault(k, {})['estatus'] = "RECIBIDO"
-                                cambios_a_guardar[k]['fecha_recibido'] = fecha_hoy_sistema
-                            elif row.get('Entregado') and 'estatus' not in cambios_a_guardar.get(k, {}): 
-                                cambios_a_guardar.setdefault(k, {})['estatus'] = "ENTREGADO"
-                            elif row.get('Pend_Envio') and orig['estatus_db'] not in ["PEND. ENVÍO", "PEND. ENVIO"] and 'estatus' not in cambios_a_guardar.get(k, {}):
-                                cambios_a_guardar.setdefault(k, {})['estatus'] = "PEND. ENVÍO"
+                        cambios_a_guardar.setdefault(k, {})['estatus'] = "CANCELADO"
+                    elif row.get('Pago_Danos') and 'estatus' not in cambios_a_guardar.get(k, {}): 
+                        cambios_a_guardar.setdefault(k, {})['estatus'] = "PAGO A TALLER"
+                    elif row.get('Recibido') and 'estatus' not in cambios_a_guardar.get(k, {}): 
+                        cambios_a_guardar.setdefault(k, {})['estatus'] = "RECIBIDO"
+                        cambios_a_guardar[k]['fecha_recibido'] = fecha_hoy_sistema
+                    elif row.get('Entregado') and 'estatus' not in cambios_a_guardar.get(k, {}): 
+                        cambios_a_guardar.setdefault(k, {})['estatus'] = "ENTREGADO"
+                    elif row.get('Pend_Envio') and orig['estatus_db'] not in ["PEND. ENVÍO", "PEND. ENVIO"] and 'estatus' not in cambios_a_guardar.get(k, {}):
+                        cambios_a_guardar.setdefault(k, {})['estatus'] = "PEND. ENVÍO"
                     
                     comentario_actual = str(row.get(col_comentarios, '')).strip()
                     paq_actual = str(row.get(col_paqueteria, '')).strip()

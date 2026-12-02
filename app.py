@@ -4533,11 +4533,12 @@ elif vista_actual == "⚙️ Panel Operativo":
     df_por_confirmar = df_filtrado[cond_confirmar].copy() if col_estatus else pd.DataFrame()
 
     regex_excluir = "CONFIRMAR|ENTREGADO|PAGO A TALLER|RECIBIDO|FACTURADO|CANCELADO|RECOLEC|REEMBOLSO|PÉRDIDA TOTAL|PAGO DE DAÑOS"
-    df_vencimientos = df_filtrado[(df_filtrado[col_vencimiento] == hoy_str) & (~df_filtrado[col_estatus].astype(str).str.upper().str.contains(regex_excluir)) & (df_filtrado[col_estatus].fillna('').astype(str).str.strip() != "")].copy() if col_vencimiento else pd.DataFrame()
+    regex_excluir_venc = regex_excluir + "|PEND\\. ENV"
+    df_vencimientos = df_filtrado[(df_filtrado[col_vencimiento] == hoy_str) & (~df_filtrado[col_estatus].astype(str).str.upper().str.contains(regex_excluir_venc)) & (df_filtrado[col_estatus].fillna('').astype(str).str.strip() != "")].copy() if col_vencimiento else pd.DataFrame()
 
     if col_vencimiento and not df_filtrado.empty:
         fechas_venc_filtro = df_filtrado[col_vencimiento].apply(parse_dt_safe_op)
-        df_atrasadas = df_filtrado[(fechas_venc_filtro < hoy_dt) & (df_filtrado[col_vencimiento] != '') & (~df_filtrado[col_estatus].astype(str).str.upper().str.contains(regex_excluir)) & (df_filtrado[col_estatus].fillna('').astype(str).str.strip() != "")].copy()
+        df_atrasadas = df_filtrado[(fechas_venc_filtro < hoy_dt) & (df_filtrado[col_vencimiento] != '') & (~df_filtrado[col_estatus].astype(str).str.upper().str.contains(regex_excluir_venc)) & (df_filtrado[col_estatus].fillna('').astype(str).str.strip() != "")].copy()
     else:
         df_atrasadas = pd.DataFrame()
 
@@ -4569,6 +4570,33 @@ elif vista_actual == "⚙️ Panel Operativo":
         if df_b.empty: return f"{icono} {titulo} (0)"
         n_sin = df_b['Agrupador_Visual'].nunique() if 'Agrupador_Visual' in df_b.columns else (df_b[col_id].nunique() if col_id and col_id in df_b.columns else len(df_b))
         return f"{icono} {titulo} ({n_sin} Sin. | {len(df_b)} Pzas)"
+
+    def mostrar_totales_po(df_sub):
+        if df_sub is None or df_sub.empty:
+            return
+        def _sum_col_po(df_s, col_n):
+            if not col_n or col_n not in df_s.columns:
+                return 0.0
+            return pd.to_numeric(
+                df_s[col_n].astype(str).str.replace('$', '', regex=False).str.replace(',', '', regex=False).str.replace('\\', '', regex=False).str.strip(),
+                errors='coerce'
+            ).fillna(0.0).sum()
+
+        tot_v = _sum_col_po(df_sub, col_precio)
+        tot_c = _sum_col_po(df_sub, 'Costo Compra') if 'Costo Compra' in df_sub.columns else 0.0
+        if tot_c > 0:
+            margen = tot_v - tot_c
+            pct = (margen / tot_v * 100.0) if tot_v > 0 else 0.0
+            txt_margen = f"📈 **Margen:** `${margen:,.2f}` ({pct:.1f}%)"
+        else:
+            txt_margen = "📈 **Margen:** `— (sin costo)`"
+        st.markdown(
+            f"<div style='text-align:right; font-size:0.9rem; margin-top:-8px; margin-bottom:10px; opacity:0.92;'>"
+            f"💰 <b>Total Venta:</b> ${tot_v:,.2f}   |   "
+            f"💲 <b>Total Costo:</b> ${tot_c:,.2f}   |   "
+            f"{txt_margen.replace('**', '')}</div>",
+            unsafe_allow_html=True
+        )
 
     # --- PESTAÑAS DE ESTATUS EN PANEL OPERATIVO ---
     tab_po_conf, tab_po_vhoy, tab_po_vatr, tab_po_recib, tab_po_asig, tab_po_reemb, tab_po_recol = st.tabs([
@@ -4636,6 +4664,7 @@ elif vista_actual == "⚙️ Panel Operativo":
                         else:
                             cols_visibles = [c for c in [col_id, col_cant, col_desc, col_origen, col_precio, col_vencimiento, col_comentarios] if c in df_grupo.columns]
                             st.dataframe(df_grupo[cols_visibles], column_config=base_config, hide_index=True, use_container_width=True)
+                        mostrar_totales_po(df_grupo)
             if dfs_editados_conf: df_editado_conf = pd.concat(dfs_editados_conf, ignore_index=True)
         else:
             st.success("✅ No hay partidas pendientes por confirmar.")
@@ -4659,20 +4688,24 @@ elif vista_actual == "⚙️ Panel Operativo":
 
     # 3. PESTAÑA: VENCIMIENTOS ATRASADOS
     with tab_po_vatr:
-        if not df_atrasadas.empty:
+            if not df_atrasadas.empty:
             if permiso_edicion:
-                df_atrasadas['Cancelar'] = False; df_atrasadas['Nueva Fecha'] = pd.NaT
-                cols_visibles = [c for c in [col_id, 'Vehiculo_Info', col_taller, col_cant, col_desc, col_precio, col_vencimiento] if c in df_atrasadas.columns] + ['Cancelar', 'Nueva Fecha'] + [c for c in [col_paqueteria, col_guia, col_comentarios] if c in df_atrasadas.columns]
+                df_atrasadas['Pend_Envio'] = False; df_atrasadas['Cancelar'] = False; df_atrasadas['Nueva Fecha'] = pd.NaT
+                cols_visibles = [c for c in [col_id, 'Vehiculo_Info', col_taller, col_cant, col_desc, col_precio, col_vencimiento] if c in df_atrasadas.columns] + ['Pend_Envio', 'Cancelar', 'Nueva Fecha'] + [c for c in [col_paqueteria, col_guia, col_comentarios] if c in df_atrasadas.columns]
                 config_atr = base_config.copy()
-                config_atr.update({"Cancelar": st.column_config.CheckboxColumn("🚫 Can", default=False), "Nueva Fecha": st.column_config.DateColumn("📅 Nueva Fecha", format="DD/MMM/YYYY")})
-                df_editado_atrasadas = st.data_editor(df_atrasadas[cols_visibles], column_config=config_atr, disabled=[c for c in cols_visibles if c not in ['Cancelar', 'Nueva Fecha', col_comentarios, col_paqueteria, col_guia]], hide_index=True, use_container_width=True, key="ed_atr")
+                config_atr.update({
+                    "Pend_Envio": st.column_config.CheckboxColumn("📦 Pend. Envío", default=False, help="Ya recibido en portal, pendiente envío físico al taller"),
+                    "Cancelar": st.column_config.CheckboxColumn("🚫 Can", default=False),
+                    "Nueva Fecha": st.column_config.DateColumn("📅 Nueva Fecha", format="DD/MMM/YYYY")
+                })
+                df_editado_atrasadas = st.data_editor(df_atrasadas[cols_visibles], column_config=config_atr, disabled=[c for c in cols_visibles if c not in ['Pend_Envio', 'Cancelar', 'Nueva Fecha', col_comentarios, col_paqueteria, col_guia]], hide_index=True, use_container_width=True, key="ed_atr")
                 for col in df_atrasadas.columns:
                     if col not in df_editado_atrasadas.columns: df_editado_atrasadas[col] = df_atrasadas[col].values
             else:
                 cols_visibles = [c for c in [col_id, 'Vehiculo_Info', col_taller, col_cant, col_desc, col_precio, col_vencimiento, col_paqueteria, col_guia, col_comentarios] if c in df_atrasadas.columns]
                 st.dataframe(df_atrasadas[cols_visibles], column_config=base_config, hide_index=True, use_container_width=True)
-        else:
-            st.success("✅ Sin vencimientos atrasados.")
+    else:
+        st.success("✅ Sin vencimientos atrasados.")
 
     # 4. PESTAÑA: POR RECIBIR (ENTREGADOS EN CDR / PAGO A TALLER)
     with tab_po_recib:
@@ -4719,11 +4752,12 @@ elif vista_actual == "⚙️ Panel Operativo":
         dfs_editados = []
         if not df_asignados.empty:
             if col_estatus:
-                estatus_upper = df_asignados[col_estatus].astype(str).str.upper()
-                df_asignados['Entregado'] = estatus_upper.str.contains("ENTREGADO")
-                df_asignados['Recibido'] = estatus_upper.str.contains("RECIBIDO")
-                df_asignados['Cancelar'] = estatus_upper.str.contains("CANCELADO")
-                df_asignados['Pago_Danos'] = estatus_upper.str.contains("PAGO DE DAÑOS")
+            estatus_upper = df_asignados[col_estatus].astype(str).str.upper()
+            df_asignados['Entregado'] = estatus_upper.str.contains("ENTREGADO")
+            df_asignados['Recibido'] = estatus_upper.str.contains("RECIBIDO")
+            df_asignados['Pend_Envio'] = estatus_upper.str.contains("PEND\\. ENV")
+            df_asignados['Cancelar'] = estatus_upper.str.contains("CANCELADO")
+            df_asignados['Pago_Danos'] = estatus_upper.str.contains("PAGO DE DAÑOS")
             
             for taller, df_taller in df_asignados.groupby(col_taller):
                 n_sin_t = df_taller['Agrupador_Visual'].nunique()
@@ -4733,18 +4767,19 @@ elif vista_actual == "⚙️ Panel Operativo":
                         badge_aseg = "🟠 GNP" if "GNP" in aseg_raw_g else "🔵 MULTI"
                         st.markdown(f"**{badge_aseg} | 🚗 Pedido / Siniestro: `{siniestro_auto}` | {df_grupo['Vehiculo_Info'].iloc[0]}**")
                         if permiso_edicion:
-                            cols_visibles = [c for c in [col_id, col_cant, col_desc, col_origen, col_precio, col_vencimiento] if c in df_grupo.columns] + ['Proveedor', 'Costo Compra'] + [c for c in [col_paqueteria, col_guia, col_estatus_envio, col_remision] if c in df_grupo.columns] + ['Entregado', 'Recibido', 'Pago_Danos', 'Cancelar'] + [c for c in [col_comentarios] if c in df_grupo.columns]
+                            cols_visibles = [c for c in [col_id, col_cant, col_desc, col_origen, col_precio, col_vencimiento] if c in df_grupo.columns] + ['Proveedor', 'Costo Compra'] + [c for c in [col_paqueteria, col_guia, col_estatus_envio, col_remision] if c in df_grupo.columns] + ['Pend_Envio', 'Entregado', 'Recibido', 'Pago_Danos', 'Cancelar'] + [c for c in [col_comentarios] if c in df_grupo.columns]
                             config_pedidos = base_config.copy()
                             config_pedidos.update({ 
                                 "Proveedor": st.column_config.SelectboxColumn("🏢 Proveedor", options=lista_proveedores), 
                                 "Costo Compra": st.column_config.NumberColumn("💲 Costo ($)", format="%.2f"), 
                                 col_estatus_envio: st.column_config.TextColumn("📍 Rastreo", disabled=True), 
+                                "Pend_Envio": st.column_config.CheckboxColumn("📦 Pend. Envío", default=False, help="Ya recibido en portal, pendiente envío físico al taller"),
                                 "Entregado": st.column_config.CheckboxColumn("🚚 Ent", default=False), 
                                 "Recibido": st.column_config.CheckboxColumn("🏁 Rec", default=False), 
                                 "Pago_Danos": st.column_config.CheckboxColumn("💵 Pago *", default=False),
                                 "Cancelar": st.column_config.CheckboxColumn("🚫 Can", default=False) 
                             })
-                            columnas_editables = ['Proveedor', 'Costo Compra', col_paqueteria, col_guia, col_remision, 'Entregado', 'Recibido', 'Pago_Danos', 'Cancelar', col_comentarios, col_vencimiento]
+                            columnas_editables = ['Proveedor', 'Costo Compra', col_paqueteria, col_guia, col_remision, 'Pend_Envio', 'Entregado', 'Recibido', 'Pago_Danos', 'Cancelar', col_comentarios, col_vencimiento]
                             k_ed_asig = f"ed_{taller}_{siniestro_auto}"
                             df_editado_parcial = st.data_editor(df_grupo[cols_visibles], column_config=config_pedidos, disabled=[c for c in cols_visibles if c not in columnas_editables], hide_index=True, use_container_width=True, key=k_ed_asig)
                             for col in df_grupo.columns:
@@ -4755,6 +4790,7 @@ elif vista_actual == "⚙️ Panel Operativo":
                         else:
                             cols_visibles = [c for c in [col_id, col_cant, col_desc, col_origen, col_precio, col_vencimiento, col_paqueteria, col_guia, col_estatus_envio, col_remision, col_comentarios] if c in df_grupo.columns]
                             st.dataframe(df_grupo[cols_visibles], column_config=base_config, hide_index=True, use_container_width=True)
+                        mostrar_totales_po(df_grupo)
             if dfs_editados: df_editado = pd.concat(dfs_editados, ignore_index=True)
         else:
             st.info("No hay pedidos confirmados en proceso con los filtros actuales.")
@@ -8408,7 +8444,7 @@ if permiso_edicion:
                     k = generar_llave(row.get(col_id, ''), row.get(col_desc, ''))
                     orig = originales.get(k, {'comentario': '', 'paqueteria': '', 'guia': '', 'estatus_db': ''})
 
-                    nuevo_estatus = "CANCELADO" if row.get('Cancelar') else None
+                    nuevo_estatus = "CANCELADO" if row.get('Cancelar') else ("PEND. ENVÍO" if row.get('Pend_Envio') else None)
                     comentario_actual = str(row.get(col_comentarios, '')).strip()
                     paq_actual = str(row.get(col_paqueteria, '')).strip()
                     guia_actual = str(row.get(col_guia, '')).strip()
@@ -8559,14 +8595,16 @@ if permiso_edicion:
                     orig = originales.get(k, {'comentario': '', 'paqueteria': '', 'guia': '', 'estatus_db': '', 'remision_bool': False, 'vencimiento_db': '', 'asignacion_db': ''})
                     
                     if row.get('Cancelar') and 'estatus' not in cambios_a_guardar.get(k, {}): 
-                        cambios_a_guardar.setdefault(k, {})['estatus'] = "CANCELADO"
-                    elif row.get('Pago_Danos') and 'estatus' not in cambios_a_guardar.get(k, {}): 
-                        cambios_a_guardar.setdefault(k, {})['estatus'] = "PAGO A TALLER"
-                    elif row.get('Recibido') and 'estatus' not in cambios_a_guardar.get(k, {}): 
-                        cambios_a_guardar.setdefault(k, {})['estatus'] = "RECIBIDO"
-                        cambios_a_guardar[k]['fecha_recibido'] = fecha_hoy_sistema
-                    elif row.get('Entregado') and 'estatus' not in cambios_a_guardar.get(k, {}): 
-                        cambios_a_guardar.setdefault(k, {})['estatus'] = "ENTREGADO"
+                                cambios_a_guardar.setdefault(k, {})['estatus'] = "CANCELADO"
+                            elif row.get('Pago_Danos') and 'estatus' not in cambios_a_guardar.get(k, {}): 
+                                cambios_a_guardar.setdefault(k, {})['estatus'] = "PAGO A TALLER"
+                            elif row.get('Recibido') and 'estatus' not in cambios_a_guardar.get(k, {}): 
+                                cambios_a_guardar.setdefault(k, {})['estatus'] = "RECIBIDO"
+                                cambios_a_guardar[k]['fecha_recibido'] = fecha_hoy_sistema
+                            elif row.get('Entregado') and 'estatus' not in cambios_a_guardar.get(k, {}): 
+                                cambios_a_guardar.setdefault(k, {})['estatus'] = "ENTREGADO"
+                            elif row.get('Pend_Envio') and orig['estatus_db'] not in ["PEND. ENVÍO", "PEND. ENVIO"] and 'estatus' not in cambios_a_guardar.get(k, {}):
+                                cambios_a_guardar.setdefault(k, {})['estatus'] = "PEND. ENVÍO"
                     
                     comentario_actual = str(row.get(col_comentarios, '')).strip()
                     paq_actual = str(row.get(col_paqueteria, '')).strip()

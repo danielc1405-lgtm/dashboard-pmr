@@ -675,6 +675,7 @@ def vaciar_a_base_maestra(partidas_web):
 
         partidas_vencidas_db = []
         partidas_hoy_db = []
+        partidas_pend_envio_db = []
 
         def revisar_criticos(hoja_ws, mapa):
             c_venc = mapa.get('Fecha_Vencimiento')
@@ -690,7 +691,12 @@ def vaciar_a_base_maestra(partidas_web):
                     def g_val(row_array, index): return str(row_array[index]).strip() if index is not None and index < len(row_array) else ""
                     
                     estatus = g_val(r, c_est).upper()
-                    if estatus in ["POR CONFIRMAR", "EN PROCESAMIENTO", "EN TRANSITO"]:
+                    if estatus in ["PEND. ENVÍO", "PEND. ENVIO"]:
+                        sin_val = g_val(r, c_sin).replace('.0','')
+                        taller_val = g_val(r, c_taller)[:20] if g_val(r, c_taller) else 'N/A'
+                        desc_val = g_val(r, c_desc)
+                        partidas_pend_envio_db.append(f"📦 {sin_val:<10} | {taller_val:<20} | 1x {desc_val} ({estatus})")
+                    elif estatus in ["POR CONFIRMAR", "EN PROCESAMIENTO", "EN TRANSITO"]:
                         fecha_venc_raw = g_val(r, c_venc)
                         fecha_venc_date = None
                         if fecha_venc_raw:
@@ -726,6 +732,12 @@ def vaciar_a_base_maestra(partidas_web):
             for h in sorted(set(partidas_hoy_db), key=lambda x: x.split(': ')[1] if ': ' in x else x): 
                 print(h)
             print("-" * 80)
+
+        if partidas_pend_envio_db:
+            print("\n🟡 COMPROMISOS CON TALLER (Recibidos en portal / Pend. envío):")
+            for pe in sorted(set(partidas_pend_envio_db)):
+                print(pe)
+            print("-" * 80) 
 
     except Exception as e:
         print(f"\n❌ Error al conectar/procesar en Google Sheets: {e}")

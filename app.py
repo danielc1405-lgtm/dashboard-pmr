@@ -449,8 +449,10 @@ def abrir_popup_monitor():
     # =========================================================================
     # PESTAÑA 2: CENTRO DE REPORTERÍA (CON CALENDARIO DE INICIO Y FIN)
     # =========================================================================
-    # --- DESCARGADOR DIRECTO DE PDFs MULTIASISTENCIA ---
+    # --- DESCARGADOR CON CASILLAS DE PDFs MULTIASISTENCIA ---
+        import io as _io_m
         import glob as _glob_m
+        import zipfile as _zip_m
 
         carpeta_pdfs_m = os.path.join(os.path.dirname(os.path.abspath(__file__)), "Siniestros Multi")
         if not os.path.isdir(carpeta_pdfs_m):
@@ -477,21 +479,63 @@ def abrir_popup_monitor():
                     st.rerun()
 
             if pdfs_multi_disp:
-                cols_pdf = st.columns(2)
-                for idx_p, ruta_p in enumerate(pdfs_multi_disp):
-                    nom_p = os.path.basename(ruta_p)
-                    etiqueta_p = f"📄 {nom_p}" + (" (Modificado)" if "-" in nom_p else " (Nuevo)")
-                    with open(ruta_p, "rb") as f_ind:
-                        bytes_ind_m = f_ind.read()
-                    with cols_pdf[idx_p % 2]:
-                        st.download_button(
-                            label=etiqueta_p,
-                            data=bytes_ind_m,
-                            file_name=nom_p,
-                            mime="application/pdf",
-                            use_container_width=True,
-                            key=f"btn_dl_ind_multi_{idx_p}_{nom_p}"
-                        )
+                df_pdfs_m = pd.DataFrame([
+                    {
+                        "Descargar": False,
+                        "Archivo": os.path.basename(p),
+                        "Estado": "Modificado" if "-" in os.path.basename(p) else "Nuevo",
+                        "_ruta": p
+                    }
+                    for p in pdfs_multi_disp
+                ])
+
+                ed_pdfs_m = st.data_editor(
+                    df_pdfs_m[["Descargar", "Archivo", "Estado"]],
+                    hide_index=True,
+                    use_container_width=True,
+                    column_config={
+                        "Descargar": st.column_config.CheckboxColumn("✅", default=False, width="small"),
+                        "Archivo": st.column_config.TextColumn("📄 Archivo PDF", disabled=True),
+                        "Estado": st.column_config.TextColumn("Estado", disabled=True, width="small")
+                    },
+                    key="editor_pdfs_multi_sel"
+                )
+
+                idx_sel_m = ed_pdfs_m[ed_pdfs_m["Descargar"] == True].index.tolist()
+                rutas_sel_m = df_pdfs_m.loc[idx_sel_m, "_ruta"].tolist()
+
+                if len(rutas_sel_m) == 1:
+                    ruta_u = rutas_sel_m[0]
+                    nom_u = os.path.basename(ruta_u)
+                    with open(ruta_u, "rb") as f_u:
+                        bytes_u = f_u.read()
+                    st.download_button(
+                        label=f"📄 Descargar {nom_u}",
+                        data=bytes_u,
+                        file_name=nom_u,
+                        mime="application/pdf",
+                        type="primary",
+                        use_container_width=True,
+                        key=f"btn_dl_unico_multi_{nom_u}"
+                    )
+                elif len(rutas_sel_m) > 1:
+                    buf_zip_sel = _io_m.BytesIO()
+                    with _zip_m.ZipFile(buf_zip_sel, "w", _zip_m.ZIP_DEFLATED) as zf_sel:
+                        for rp in rutas_sel_m:
+                            zf_sel.write(rp, arcname=os.path.basename(rp))
+                    tz_m_zip = datetime.timezone(datetime.timedelta(hours=-6))
+                    nom_zip_sel = f"Siniestros_Seleccionados_{datetime.datetime.now(tz_m_zip).strftime('%Y%m%d_%H%M')}.zip"
+                    st.download_button(
+                        label=f"📦 Descargar {len(rutas_sel_m)} seleccionados (.ZIP)",
+                        data=buf_zip_sel.getvalue(),
+                        file_name=nom_zip_sel,
+                        mime="application/zip",
+                        type="primary",
+                        use_container_width=True,
+                        key="btn_dl_zip_sel_multi"
+                    )
+                else:
+                    st.caption("☑️ Marca uno o varios siniestros en la tabla para habilitar el botón de descarga.")
             else:
                 st.caption("ℹ️ Sin PDFs pendientes. Al correr el bot solo aparecerán aquí los siniestros nuevos o con cambios.")
     with tab_reporte:

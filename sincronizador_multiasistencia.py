@@ -185,32 +185,6 @@ def guardar_control_pdfs_sheets(control):
         ws.update(range_name="A1", values=filas, value_input_option="USER_ENTERED")
     except Exception as e:
         print(f"⚠️ No se pudo actualizar BD_CONTROL_PDFS: {e}")
-    return control
-
-def guardar_control_pdfs_sheets(control):
-    """Guarda el registro actualizado de huellas y versiones en BD_CONTROL_PDFS."""
-    try:
-        import gspread
-        from google.oauth2.service_account import Credentials
-        if not os.path.exists(CREDENTIALS_JSON):
-            return
-        scopes = ["https://www.googleapis.com/auth/spreadsheets", "https://www.googleapis.com/auth/drive"]
-        creds = Credentials.from_service_account_file(CREDENTIALS_JSON, scopes=scopes)
-        gc = gspread.authorize(creds)
-        sh = gc.open_by_url(GOOGLE_SHEET_URL)
-        try:
-            ws = sh.worksheet("BD_CONTROL_PDFS")
-        except Exception:
-            ws = sh.add_worksheet(title="BD_CONTROL_PDFS", rows=1000, cols=5)
-
-        filas = [["SINIESTRO", "HUELLA", "VERSION", "ARCHIVO", "ACTUALIZADO"]]
-        for sin_k in sorted(control.keys()):
-            d = control[sin_k]
-            filas.append([sin_k, d["huella"], d["version"], d["archivo"], d["actualizado"]])
-        ws.clear()
-        ws.update(range_name="A1", values=filas, value_input_option="USER_ENTERED")
-    except Exception as e:
-        print(f"⚠️ No se pudo actualizar BD_CONTROL_PDFS: {e}")
 
 def calcular_huella_siniestro(partidas_sin):
     """Genera una firma única basada en las piezas, cantidades, precios y fechas promesa."""

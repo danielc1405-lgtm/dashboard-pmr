@@ -4,8 +4,9 @@ import time
 import datetime
 import sys
 import base64
-from playwright.sync_api import sync_playwright
-import gspread
+import hashlib
+import json
+from playwright.sync_api import sync_playwrightimport gspread
 from google.oauth2.service_account import Credentials
 
 # --- CREDENCIALES BASE Y PORTAL ---
@@ -134,12 +135,89 @@ def obtener_carpeta_pdfs_multi():
     os.makedirs(fallback, exist_ok=True)
     return fallback
 
-def guardar_pdf_siniestro_multi(context, frame_derecho, num_siniestro, carpeta_destino, forzar=False):
+def cargar_control_pdfs_sheets():
+    """Lee la pestaña BD_CONTROL_PDFS de Google Sheets para detectar cambios y versiones."""
+    control = {}
+    try:
+        import gspread
+        from google.oauth2.service_account import Credentials
+        if not os.path.exists(CREDENTIALS_JSON):
+            return control
+        scopes = ["https://www.googleapis.com/auth/spreadsheets", "https://www.googleapis.com/auth/drive"]
+        creds = Credentials.from_service_account_file(CREDENTIALS_JSON, scopes=scopes)
+        gc = gspread.authorize(creds)
+        sh = gc.open_by_url(GOOGLE_SHEET_URL)
+        try:
+            ws = sh.worksheet("BD_CONTROL_PDFS")
+        except Exception:
+            ws = sh.add_worksheet(title="BD_CONTROL_PDFS", rows=1000, cols=5)
+            ws.update(range_name="A1", values=[["SINIESTRO", "HUELLA", "VERSION", "ARCHIVO", "ACTUALIZADO"]])
+            return control
+
+        filas = ws.get_all_values()
+        for f in filas[1:]:
+            if len(f) >= 3 and str(f[0]).strip():
+                sin_k = str(f[0]).strip().upper()
+                control[sin_k] = {
+                    "huella": str(f[1]).strip(),
+                    "version": int(f[2]) if str(f[2]).strip().isdigit() else 1,
+                    "archivo": str(f[3]).strip() if len(f) > 3 else "",
+                    "actualizado": str(f[4]).strip() if len(f) > 4 else ""
+                }
+    except Exception as e:
+        print(f"⚠️ No se pudo leer BD_CONTROL_PDFS (se usará control local): {e}")
+    return control
+
+def guardar_control_pdfs_sheets(control):
+    """Guarda el registro actualizado de huellas y versiones en BD_CONTROL_PDFS."""
+    try:
+        import gspread
+        from google.oauth2.service_account import Credentials
+        if not os.path.exists(CREDENTIALS_JSON):
+            return
+        scopes = ["https://www.googleapis.com/auth/spreadsheets", "https://www.googleapis.com/auth/drive"]
+        creds = Credentials.from_service_account_file(CREDENTIALS_JSON, scopes=scopes)
+        gc = gspread.authorize(creds)
+        sh = gc.open_by_url(GOOGLE_SHEET_URL)
+        try:
+            ws = sh.worksheet("BD_CONTROL_PDFS")
+        except Exception:
+            ws = sh.add_worksheet(title="BD_CONTROL_PDFS", rows=1000, cols=5)
+
+        filas = [["SINIESTRO", "HUELLA", "VERSION", "ARCHIVO", "ACTUALIZADO"]]
+        for sin_k in sorted(control.keys()):
+            d = control[sin_k]
+            filas.append([sin_k, d["huella"], d["version"], d["archivo"], d["actualizado"]])
+        ws.clear()
+        ws.update(range_name="A1", values=filas, value_input_option="USER_ENTERED")
+    except Exception as e:
+        print(f"⚠️ No se pudo actualizar BD_CONTROL_PDFS: {e}")
+
+def calcular_huella_siniestro(partidas_sin):
+    """Genera una firma única basada en las piezas, cantidades, precios y fechas promesa."""
+    items = []
+    for p in partidas_sin:
+        items.append((
+            str(p.get("cantidad", "")).strip(),
+            str(p.get("descripcion", "")).strip().upper(),
+            str(p.get("precio", "")).strip(),
+            str(p.get("fecha_promesa", "")).strip().upper()
+        ))
+    items.sort()
+    return hashlib.md5(json.dumps(items, ensure_ascii=False).encode("utf-8")).hexdigest()
+
+def guardar_pdf_siniestro_multi(context, frame_derecho, num_siniestro, carpeta_destino, forzar=False, nombre_archivo=None):
     """Intercepta el formulario oficial print_part_pend_action.do y guarda el PDF idéntico a Chrome."""
     os.makedirs(carpeta_destino, exist_ok=True)
-    nombre_seguro = re.sub(r'[\\/:*?"<>|]', '_', str(num_siniestro).strip())
-    ruta_pdf = os.path.join(carpeta_destino, f"{nombre_seguro}.pdf")
+    if nombre_archivo:
+        nombre_final = re.sub(r'[\\/:*?"<>|]', '_', str(nombre_archivo).strip())
+        if not nombre_final.lower().endswith(".pdf"):
+            nombre_final += ".pdf"
+    else:
+        nombre_seguro = re.sub(r'[\\/:*?"<>|]', '_', str(num_siniestro).strip())
+        nombre_final = f"SIN {nombre_seguro}.pdf"
 
+    ruta_pdf = os.path.join(carpeta_destino, nombre_final)
     if os.path.exists(ruta_pdf) and os.path.getsize(ruta_pdf) > 2000 and not forzar:
         return "EXISTE", ruta_pdf
 
@@ -283,8 +361,10 @@ def extraer_datos_multi():
     usuario_activo_portal, password_activo_portal = cargar_credenciales_dinamicas()
     print(f"🔑 Credenciales cargadas desde BD_CONFIG_BOTS para usuario: {usuario_activo_portal}")
     carpeta_pdfs_multi = obtener_carpeta_pdfs_multi()
-    forzar_pdfs = ("--refrescar-pdfs" in sys.argv) or (os.name != "nt")
-    print(f"📂 Carpeta de respaldo PDFs: {carpeta_pdfs_multi}")
+    forzar_pdfs = "--refrescar-pdfs" in sys.argv
+    control_pdfs = cargar_control_pdfs_sheets()
+    hubo_cambios_control = False
+    print(f"📂 Carpeta de respaldo PDFs: {carpeta_pdfs_multi} ({len(control_pdfs)} en historial)")
 
     partidas_extraidas = []
     ya_procesados = set() 
@@ -431,19 +511,43 @@ def extraer_datos_multi():
                             })
                             partidas_siniestro += 1
                         
-                        estado_pdf, info_pdf = guardar_pdf_siniestro_multi(
-                            context,
-                            frame_derecho,
-                            num_siniestro,
-                            carpeta_pdfs_multi,
-                            forzar=forzar_pdfs
-                        )
-                        if estado_pdf == "GUARDADO":
-                            tag_pdf = " | 📄 PDF guardado"
-                        elif estado_pdf == "EXISTE":
-                            tag_pdf = " | 📄 PDF ya respaldado"
+                        partidas_de_este = [p for p in partidas_extraidas if str(p.get("siniestro", "")).strip() == str(num_siniestro).strip()]
+                        huella_actual = calcular_huella_siniestro(partidas_de_este)
+                        sin_clave = str(num_siniestro).strip().upper()
+                        reg_previo = control_pdfs.get(sin_clave)
+
+                        if reg_previo and reg_previo.get("huella") == huella_actual and not forzar_pdfs:
+                            tag_pdf = " | ⏭️ Sin cambios (omitido)"
                         else:
-                            tag_pdf = f" | ⚠️ PDF omitido ({info_pdf})"
+                            if not reg_previo:
+                                nueva_ver = 1
+                                nom_pdf = f"SIN {sin_clave}.pdf"
+                                motivo = "Nuevo"
+                            else:
+                                nueva_ver = int(reg_previo.get("version", 1)) + 1
+                                nom_pdf = f"SIN {sin_clave}-{nueva_ver}.pdf"
+                                motivo = f"Modificado v{nueva_ver}"
+
+                            estado_pdf, info_pdf = guardar_pdf_siniestro_multi(
+                                context,
+                                frame_derecho,
+                                num_siniestro,
+                                carpeta_pdfs_multi,
+                                forzar=True,
+                                nombre_archivo=nom_pdf
+                            )
+                            if estado_pdf == "GUARDADO":
+                                tz_mx_pdf = datetime.timezone(datetime.timedelta(hours=-6))
+                                control_pdfs[sin_clave] = {
+                                    "huella": huella_actual,
+                                    "version": nueva_ver,
+                                    "archivo": nom_pdf,
+                                    "actualizado": datetime.datetime.now(tz_mx_pdf).strftime("%Y-%m-%d %H:%M")
+                                }
+                                hubo_cambios_control = True
+                                tag_pdf = f" | 📄 {nom_pdf} ({motivo})"
+                            else:
+                                tag_pdf = f" | ⚠️ PDF omitido ({info_pdf})"
 
                         ya_procesados.add(num_siniestro) 
                         
@@ -485,7 +589,8 @@ def extraer_datos_multi():
         
         if not hubo_timeout:
             break 
-
+    if hubo_cambios_control:
+            guardar_control_pdfs_sheets(control_pdfs)
     return partidas_extraidas
 
 def vaciar_a_base_maestra(partidas_web):

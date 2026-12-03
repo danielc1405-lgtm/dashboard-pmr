@@ -449,11 +449,8 @@ def abrir_popup_monitor():
     # =========================================================================
     # PESTAÑA 2: CENTRO DE REPORTERÍA (CON CALENDARIO DE INICIO Y FIN)
     # =========================================================================
-    # --- DESCARGADOR DIRECTO DE PDFs MULTIASISTENCIA (SIN ZIP) ---
+    # --- DESCARGADOR DIRECTO DE PDFs MULTIASISTENCIA ---
         import glob as _glob_m
-        import base64 as _b64_m
-        import json as _json_m
-        import streamlit.components.v1 as _comp_m
 
         carpeta_pdfs_m = os.path.join(os.path.dirname(os.path.abspath(__file__)), "Siniestros Multi")
         if not os.path.isdir(carpeta_pdfs_m):
@@ -466,55 +463,20 @@ def abrir_popup_monitor():
         ) if os.path.isdir(carpeta_pdfs_m) else []
 
         with st.container(border=True):
-            st.markdown(f"**📂 PDFs Nuevos / Modificados de Multiasistencia ({len(pdfs_multi_disp)} disponibles)**")
+            cm_tit, cm_clr = st.columns([2.4, 0.8], vertical_alignment="center")
+            with cm_tit:
+                st.markdown(f"**📂 PDFs Nuevos / Modificados de Multiasistencia ({len(pdfs_multi_disp)} disponibles)**")
+            with cm_clr:
+                if pdfs_multi_disp and st.button("🗑️ Limpiar", use_container_width=True, help="Vaciar bandeja tras descargar", key="btn_clr_pdfs_multi_pop"):
+                    for ruta_p in pdfs_multi_disp:
+                        try:
+                            os.remove(ruta_p)
+                        except Exception:
+                            pass
+                    st.toast("🗑️ Bandeja de PDFs limpiada.", icon="🗑️")
+                    st.rerun()
+
             if pdfs_multi_disp:
-                cm_all, cm_clr = st.columns([2.2, 0.8], vertical_alignment="center")
-                with cm_all:
-                    if st.button(
-                        f"📥 Descargar todos sueltos ({len(pdfs_multi_disp)} PDFs)",
-                        type="primary",
-                        use_container_width=True,
-                        key="btn_dl_sueltos_multi_pop"
-                    ):
-                        archivos_js = []
-                        for ruta_p in pdfs_multi_disp:
-                            with open(ruta_p, "rb") as f_p:
-                                b64_p = _b64_m.b64encode(f_p.read()).decode("utf-8")
-                            archivos_js.append({"name": os.path.basename(ruta_p), "b64": b64_p})
-
-                        payload_js = _json_m.dumps(archivos_js)
-                        _comp_m.html(
-                            f"""
-                            <script>
-                            const files = {payload_js};
-                            files.forEach((f, idx) => {{
-                                setTimeout(() => {{
-                                    const link = document.createElement('a');
-                                    link.href = 'data:application/pdf;base64,' + f.b64;
-                                    link.download = f.name;
-                                    document.body.appendChild(link);
-                                    link.click();
-                                    document.body.removeChild(link);
-                                }}, idx * 450);
-                            }});
-                            </script>
-                            """,
-                            height=0,
-                            width=0
-                        )
-                        st.toast(f"📥 Descargando {len(pdfs_multi_disp)} PDFs sueltos...", icon="📄")
-
-                with cm_clr:
-                    if st.button("🗑️ Limpiar", use_container_width=True, help="Vaciar bandeja tras descargar", key="btn_clr_pdfs_multi_pop"):
-                        for ruta_p in pdfs_multi_disp:
-                            try:
-                                os.remove(ruta_p)
-                            except Exception:
-                                pass
-                        st.toast("🗑️ Bandeja de PDFs limpiada.", icon="🗑️")
-                        st.rerun()
-
-                # Botones individuales directos (2 por fila)
                 cols_pdf = st.columns(2)
                 for idx_p, ruta_p in enumerate(pdfs_multi_disp):
                     nom_p = os.path.basename(ruta_p)

@@ -6,7 +6,8 @@ import sys
 import base64
 import hashlib
 import json
-from playwright.sync_api import sync_playwrightimport gspread
+from playwright.sync_api import sync_playwright
+import gspread
 from google.oauth2.service_account import Credentials
 
 # --- CREDENCIALES BASE Y PORTAL ---

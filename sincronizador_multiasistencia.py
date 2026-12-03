@@ -140,14 +140,10 @@ def cargar_control_pdfs_sheets():
     """Lee la pestaña BD_CONTROL_PDFS de Google Sheets para detectar cambios y versiones."""
     control = {}
     try:
-        import gspread
-        from google.oauth2.service_account import Credentials
-        if not os.path.exists(CREDENTIALS_JSON):
-            return control
         scopes = ["https://www.googleapis.com/auth/spreadsheets", "https://www.googleapis.com/auth/drive"]
-        creds = Credentials.from_service_account_file(CREDENTIALS_JSON, scopes=scopes)
+        creds = Credentials.from_service_account_file("credentials.json", scopes=scopes)
         gc = gspread.authorize(creds)
-        sh = gc.open_by_url(GOOGLE_SHEET_URL)
+        sh = gc.open_by_key(SHEET_ID)
         try:
             ws = sh.worksheet("BD_CONTROL_PDFS")
         except Exception:
@@ -167,6 +163,28 @@ def cargar_control_pdfs_sheets():
                 }
     except Exception as e:
         print(f"⚠️ No se pudo leer BD_CONTROL_PDFS (se usará control local): {e}")
+    return control
+
+def guardar_control_pdfs_sheets(control):
+    """Guarda el registro actualizado de huellas y versiones en BD_CONTROL_PDFS."""
+    try:
+        scopes = ["https://www.googleapis.com/auth/spreadsheets", "https://www.googleapis.com/auth/drive"]
+        creds = Credentials.from_service_account_file("credentials.json", scopes=scopes)
+        gc = gspread.authorize(creds)
+        sh = gc.open_by_key(SHEET_ID)
+        try:
+            ws = sh.worksheet("BD_CONTROL_PDFS")
+        except Exception:
+            ws = sh.add_worksheet(title="BD_CONTROL_PDFS", rows=1000, cols=5)
+
+        filas = [["SINIESTRO", "HUELLA", "VERSION", "ARCHIVO", "ACTUALIZADO"]]
+        for sin_k in sorted(control.keys()):
+            d = control[sin_k]
+            filas.append([sin_k, d["huella"], d["version"], d["archivo"], d["actualizado"]])
+        ws.clear()
+        ws.update(range_name="A1", values=filas, value_input_option="USER_ENTERED")
+    except Exception as e:
+        print(f"⚠️ No se pudo actualizar BD_CONTROL_PDFS: {e}")
     return control
 
 def guardar_control_pdfs_sheets(control):

@@ -33,7 +33,7 @@ st.markdown("""
         .block-container, 
         div[data-testid="stMainBlockContainer"], 
         div[data-testid="stAppViewBlockContainer"] { 
-            padding-top: 8.2rem !important; 
+            padding-top: 6.2rem !important; 
             padding-bottom: 1rem !important; 
             padding-left: 1rem !important; 
             padding-right: 1rem !important; 
@@ -58,7 +58,7 @@ st.markdown("""
             background-color: #000000 !important; 
         }
 
-        /* 3. Encabezado Superior 100% FIJO (Aplica SOLO a la barra con el Logo y el Menú) */
+        /* 3. Encabezado Superior 100% FIJO y compacto (Aplica SOLO a la barra con el Logo y el Menú) */
         div[data-testid="stHorizontalBlock"]:has([data-testid="stImage"]):has([data-testid="stRadio"]) {
             position: fixed !important;
             top: 0px !important;
@@ -66,12 +66,21 @@ st.markdown("""
             right: 0.8rem !important;
             z-index: 999990 !important;
             background-color: #0B0E14 !important;
-            padding: 8px 16px !important;
+            padding: 4px 14px !important;
             border-radius: 0px 0px 10px 10px !important;
             border: 1px solid #1F2430 !important;
             border-top: none !important;
             box-shadow: 0px 8px 20px rgba(0, 0, 0, 0.92) !important;
             margin-top: 0px !important;
+            align-items: center !important;
+        }
+        div[data-testid="stHorizontalBlock"]:has([data-testid="stImage"]):has([data-testid="stRadio"]) [data-testid="stImage"] img {
+            max-height: 68px !important;
+            width: auto !important;
+            object-fit: contain !important;
+        }
+        div[data-testid="stHorizontalBlock"]:has([data-testid="stImage"]):has([data-testid="stRadio"]) [data-testid="stVerticalBlock"] {
+            gap: 0.25rem !important;
         }
         
         /* 4. Menú de Navegación (st.radio) en una sola línea */
@@ -3416,12 +3425,23 @@ if not df_historico.empty:
         if c_est_h:
             df_hist_activos = df_historico[df_historico[c_est_h].astype(str).str.upper().str.contains("PROCESO DE REEMBOLSO|RECOLECC|ENTREGADO|PAGO A TALLER", na=False)].copy()
             if not df_hist_activos.empty:
-                df_completo = pd.concat([df_completo, df_hist_activos], ignore_index=True)
-                # Evitar que una pieza que esté en ambas hojas se cuente doble:
-                c_id_dedup = next((c for c in df_completo.columns if "SINIESTRO" in str(c).upper()), None)
-                c_desc_dedup = next((c for c in df_completo.columns if "DESCRIPCI" in str(c).upper() or "REFACCI" in str(c).upper()), None)
-                if c_id_dedup and c_desc_dedup:
-                    df_completo = df_completo.drop_duplicates(subset=[c_id_dedup, c_desc_dedup], keep='first'). reset_index(drop=True)
+                # Traer del histórico solo lo que NO exista en BD_UNIFICADA (respeta partidas con mismo nombre dentro de BD_UNIFICADA)
+                c_id_u_d = next((c for c in df_completo.columns if "SINIESTRO" in str(c).upper()), None)
+                c_de_u_d = next((c for c in df_completo.columns if "DESCRIPCI" in str(c).upper() or "REFACCI" in str(c).upper()), None)
+                c_id_h_d = next((c for c in df_hist_activos.columns if "SINIESTRO" in str(c).upper()), None)
+                c_de_h_d = next((c for c in df_hist_activos.columns if "DESCRIPCI" in str(c).upper() or "REFACCI" in str(c).upper()), None)
+                if c_id_u_d and c_de_u_d and c_id_h_d and c_de_h_d:
+                    llaves_uni_act = set(zip(
+                        df_completo[c_id_u_d].astype(str).str.strip().str.upper(),
+                        df_completo[c_de_u_d].astype(str).str.strip().str.upper()
+                    ))
+                    mask_solo_hist = ~df_hist_activos.apply(
+                        lambda r: (str(r.get(c_id_h_d, '')).strip().upper(), str(r.get(c_de_h_d, '')).strip().upper()) in llaves_uni_act,
+                        axis=1
+                    )
+                    df_hist_activos = df_hist_activos[mask_solo_hist].copy()
+                if not df_hist_activos.empty:
+                    df_completo = pd.concat([df_completo, df_hist_activos], ignore_index=True)
 
 # Solo carga compras si la pestaña lo requiere (Incluye Operación del Día y Consultas)
 df_compras = cargar_compras() if vista_actual in ["🛒 Compras", "📊 Analítico", "🚚 Operación del Día", "⚙️ Panel Operativo", "🚚 Rutas", "🔍 Consultas"] else pd.DataFrame()

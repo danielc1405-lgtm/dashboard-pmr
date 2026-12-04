@@ -360,7 +360,8 @@ def extraer_datos_multi():
     print(f"📂 Carpeta de respaldo PDFs: {carpeta_pdfs_multi} ({len(control_pdfs)} en historial)")
 
     partidas_extraidas = []
-    ya_procesados = set() 
+    ya_procesados = set()
+    fallos_siniestro = {}
     intentos_globales = 0
 
     while intentos_globales < 5:
@@ -388,19 +389,30 @@ def extraer_datos_multi():
                 page.click("text=Piezas Pendientes de Entregar al Taller", timeout=25000)
                 time.sleep(3)
 
-                frame_derecho = obtener_frame_derecho(page)
-                enlaces = frame_derecho.locator("a").all_inner_texts()
                 lista_siniestros = []
-                
-                for txt in enlaces:
-                    t = txt.strip()
-                    if re.match(r"^[A-Z0-9\-]{6,20}$", t.upper()) and not t.isalpha():
-                        if t not in lista_siniestros: lista_siniestros.append(t)
-                            
+                for _ in range(6):
+                    frame_derecho = obtener_frame_derecho(page)
+                    if frame_derecho:
+                        try:
+                            enlaces = frame_derecho.locator("a").all_inner_texts()
+                            for txt in enlaces:
+                                t = txt.strip()
+                                if re.match(r"^[A-Z0-9\-]{6,20}$", t.upper()) and not t.isalpha():
+                                    if t not in lista_siniestros:
+                                        lista_siniestros.append(t)
+                        except Exception:
+                            pass
+                    if lista_siniestros:
+                        break
+                    time.sleep(2)
+
                 if not lista_siniestros:
-                    print("      [!] No se encontraron siniestros en la lista.")
-                    browser.close()
-                    return []
+                    if intentos_globales < 3:
+                        print(f"      [!] Lista vacía en Intento {intentos_globales}/5 (portal lento). Reiniciando y reintentando...")
+                        hubo_timeout = True
+                        continue
+                    print("      [!] No se encontraron siniestros en la lista tras 3 intentos.")
+                    break
 
                 siniestros_pendientes = [s for s in lista_siniestros if s not in ya_procesados]
                 
@@ -504,50 +516,69 @@ def extraer_datos_multi():
                             })
                             partidas_siniestro += 1
                         
-                        partidas_de_este = [p for p in partidas_extraidas if str(p.get("siniestro", "")).strip() == str(num_siniestro).strip()]
-                        huella_actual = calcular_huella_siniestro(partidas_de_este)
-                        sin_clave = str(num_siniestro).strip().upper()
-                        reg_previo = control_pdfs.get(sin_clave)
-
-                        if reg_previo and reg_previo.get("huella") == huella_actual and not forzar_pdfs:
-                            tag_pdf = " | ⏭️ Sin cambios (omitido)"
-                        else:
-                            if not reg_previo:
-                                nueva_ver = 1
-                                nom_pdf = f"SIN {sin_clave}.pdf"
-                                motivo = "Nuevo"
-                            else:
-                                nueva_ver = int(reg_previo.get("version", 1)) + 1
-                                nom_pdf = f"SIN {sin_clave}-{nueva_ver}.pdf"
-                                motivo = f"Modificado v{nueva_ver}"
-
-                            estado_pdf, info_pdf = guardar_pdf_siniestro_multi(
-                                context,
-                                frame_derecho,
-                                num_siniestro,
-                                carpeta_pdfs_multi,
-                                forzar=True,
-                                nombre_archivo=nom_pdf
-                            )
-                            if estado_pdf == "GUARDADO":
-                                tz_mx_pdf = datetime.timezone(datetime.timedelta(hours=-6))
-                                control_pdfs[sin_clave] = {
-                                    "huella": huella_actual,
-                                    "version": nueva_ver,
-                                    "archivo": nom_pdf,
-                                    "actualizado": datetime.datetime.now(tz_mx_pdf).strftime("%Y-%m-%d %H:%M")
-                                }
-                                hubo_cambios_control = True
-                                tag_pdf = f" | 📄 {nom_pdf} ({motivo})"
-                            else:
-                                tag_pdf = f" | ⚠️ PDF omitido ({info_pdf})"
-
-                        ya_procesados.add(num_siniestro) 
-                        
                         if partidas_siniestro == 0:
-                            print(f"[{idx+1}/{total_s}] | Siniestro {num_siniestro} procesado. ⚠️ [!] No devolvió partidas.{tag_pdf}")
+                            fallos_siniestro[num_siniestro] = fallos_siniestro.get(num_siniestro, 0) + 1
+                            if fallos_siniestro[num_siniestro] >= 2:
+                                ya_procesados.add(num_siniestro)
+                                print(f"[{idx+1}/{total_s}] | Siniestro {num_siniestro} omitido tras 2 intentos sin partidas.")
+                            else:
+                                print(f"[{idx+1}/{total_s}] | ⚠️ Siniestro {num_siniestro} devolvió 0 partidas (posible atasco). Reiniciando para reintentarlo...")
+                                hubo_timeout = True
+                                break
                         else:
-                            print(f"[{idx+1}/{total_s}] | Siniestro {num_siniestro} procesado.{tag_pdf}")
+                            partidas_de_este = [p for p in partidas_extraidas if str(p.get("siniestro", "")).strip() == str(num_siniestro).strip()]
+                            huella_actual = calcular_huella_siniestro(partidas_de_este)
+                            sin_clave = str(num_siniestro).strip().upper()
+                            reg_previo = control_pdfs.get(sin_clave)
+                            fallo_pdf_timeout = False
+
+                            if reg_previo and reg_previo.get("huella") == huella_actual and not forzar_pdfs:
+                                tag_pdf = " | ⏭️ Sin cambios (omitido)"
+                            else:
+                                if not reg_previo:
+                                    nueva_ver = 1
+                                    nom_pdf = f"SIN {sin_clave}.pdf"
+                                    motivo = "Nuevo"
+                                else:
+                                    nueva_ver = int(reg_previo.get("version", 1)) + 1
+                                    nom_pdf = f"SIN {sin_clave}-{nueva_ver}.pdf"
+                                    motivo = f"Modificado v{nueva_ver}"
+
+                                estado_pdf, info_pdf = guardar_pdf_siniestro_multi(
+                                    context,
+                                    frame_derecho,
+                                    num_siniestro,
+                                    carpeta_pdfs_multi,
+                                    forzar=True,
+                                    nombre_archivo=nom_pdf
+                                )
+                                fallo_pdf_timeout = (estado_pdf != "GUARDADO" and "Timeout" in str(info_pdf))
+                                if estado_pdf == "GUARDADO":
+                                    tz_mx_pdf = datetime.timezone(datetime.timedelta(hours=-6))
+                                    control_pdfs[sin_clave] = {
+                                        "huella": huella_actual,
+                                        "version": nueva_ver,
+                                        "archivo": nom_pdf,
+                                        "actualizado": datetime.datetime.now(tz_mx_pdf).strftime("%Y-%m-%d %H:%M")
+                                    }
+                                    hubo_cambios_control = True
+                                    tag_pdf = f" | 📄 {nom_pdf} ({motivo})"
+                                else:
+                                    tag_pdf = f" | ⚠️ PDF omitido ({info_pdf})"
+
+                            if fallo_pdf_timeout:
+                                fallos_siniestro[num_siniestro] = fallos_siniestro.get(num_siniestro, 0) + 1
+                                if fallos_siniestro[num_siniestro] >= 2:
+                                    ya_procesados.add(num_siniestro)
+                                    print(f"[{idx+1}/{total_s}] | Siniestro {num_siniestro} procesado (PDF omitido tras 2 intentos).{tag_pdf}")
+                                else:
+                                    partidas_extraidas = [p for p in partidas_extraidas if str(p.get("siniestro", "")).strip() != str(num_siniestro).strip()]
+                                    print(f"[{idx+1}/{total_s}] | ⚠️ Timeout en PDF de {num_siniestro}. Reiniciando para reintentarlo...{tag_pdf}")
+                                    hubo_timeout = True
+                                    break
+                            else:
+                                ya_procesados.add(num_siniestro)
+                                print(f"[{idx+1}/{total_s}] | Siniestro {num_siniestro} procesado.{tag_pdf}")
 
                         try:
                             btn_regresar = frame_derecho.locator("input[value='Regresar'], button:has-text('Regresar')")

@@ -2833,11 +2833,25 @@ def renderizar_widget_tareas_flotante():
                             )
 
                     if archivo_chat_sel is not None:
-                        ext_sel = os.path.splitext(archivo_chat_sel.name.lower())[1]
-                        if ext_sel in [".png", ".jpg", ".jpeg", ".webp"]:
-                            st.image(archivo_chat_sel, caption=f"✅ {archivo_chat_sel.name} — Pulsa 📤 Enviar", width=130)
-                        else:
-                            st.info(f"📎 Archivo listo ({round(len(archivo_chat_sel.getvalue())/1024, 1)} KB): **{archivo_chat_sel.name}** — Pulsa **📤 Enviar** (vigencia 5 días).")
+                        def quitar_adjunto_cb(v_key):
+                            st.session_state[v_key] = st.session_state.get(v_key, 0) + 1
+
+                        c_prev_img, c_quitar_img = st.columns([3.5, 1.2], vertical_alignment="center")
+                        with c_prev_img:
+                            ext_sel = os.path.splitext(archivo_chat_sel.name.lower())[1]
+                            if ext_sel in [".png", ".jpg", ".jpeg", ".webp"]:
+                                st.image(archivo_chat_sel, caption=f"✅ {archivo_chat_sel.name} — Pulsa 📤 Enviar", width=130)
+                            else:
+                                st.info(f"📎 Archivo listo ({round(len(archivo_chat_sel.getvalue())/1024, 1)} KB): **{archivo_chat_sel.name}** — Pulsa **📤 Enviar**.")
+                        with c_quitar_img:
+                            st.button(
+                                "❌ Quitar",
+                                key=f"btn_quitar_adj_{chat_sel_row}_{st.session_state[ver_up_key]}",
+                                use_container_width=True,
+                                help="Cancelar este archivo antes de enviarlo",
+                                on_click=quitar_adjunto_cb,
+                                args=(ver_up_key,)
+                            )
 
                     # --- HERRAMIENTA PARA ELIMINAR MENSAJES ENVIADOS POR ERROR ---
                     hist_raw_del = str(row_activa.get('Respuesta', '')).strip()

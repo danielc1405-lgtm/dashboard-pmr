@@ -2425,14 +2425,31 @@ def renderizar_widget_tareas_flotante():
         .st-key-pmr_chat_float_min,
         div[data-testid="stVerticalBlockBorderWrapper"]:has(.pmr-chat-float-min) {
             position: fixed !important;
-            top: 8px !important;
+            top: 4px !important;
             right: 22px !important;
-            width: 215px !important;
+            width: 205px !important;
             z-index: 999996 !important;
             background-color: transparent !important;
             border: none !important;
             box-shadow: none !important;
             padding: 0px !important;
+        }
+        .st-key-pmr_chat_float_min [data-testid="stVerticalBlock"] {
+            gap: 0px !important;
+        }
+        .st-key-pmr_chat_float_min [data-testid="stElementContainer"]:has(.pmr-chat-float-min) {
+            display: none !important;
+        }
+        .st-key-pmr_chat_float_min [data-testid="stHorizontalBlock"] {
+            gap: 6px !important;
+            align-items: center !important;
+        }
+        .st-key-pmr_chat_float_min button,
+        .st-key-pmr_chat_float_min a {
+            min-height: 1.9rem !important;
+            height: 1.9rem !important;
+            padding: 0px 8px !important;
+            font-size: 0.84rem !important;
         }
         .st-key-pmr_chat_float_open [data-testid="stFileUploaderDropzoneInstructions"],
         .st-key-pmr_chat_float_open [data-testid="stFileUploaderFile"],

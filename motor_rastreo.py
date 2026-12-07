@@ -119,6 +119,12 @@ def ejecutar_laboratorio():
                 idx_estatus_envio = next(i for i, h in enumerate(headers) if h in ["ESTATUS ENVIO", "ESTATUS ENVÍO", "RASTREO"])
                 idx_taller = next((i for i, h in enumerate(headers) if "TALLER" in h or "CDR" in h), None)
                 idx_fecha_recibido = next((i for i, h in enumerate(headers) if "FECHA REC" in h or "FECHA ENT" in h), None)
+                idx_siniestro = next((i for i, h in enumerate(headers) if h in ["ID PRINCIPAL", "SINIESTRO", "NO. SINIESTRO", "PEDIDO"]), None)
+                if idx_siniestro is None:
+                    idx_siniestro = next((i for i, h in enumerate(headers) if any(k in h for k in ["ID PRINCIPAL", "SINIESTRO", "PEDIDO"]) and "RELACIONADO" not in h), None)
+                idx_marca = next((i for i, h in enumerate(headers) if "MARCA" in h), None)
+                idx_modelo = next((i for i, h in enumerate(headers) if any(k in h for k in ["MODELO", "VEHICULO", "VEHÍCULO", "SUBMARCA"]) and "AÑO" not in h and "ANO" not in h), None)
+                idx_anio = next((i for i, h in enumerate(headers) if h in ["AÑO", "ANO", "MODELO AÑO", "MODELO_ANO", "AÑO MODELO"] or "AÑO" in h or re.search(r"\bANO\b", h)), None)
             except StopIteration:
                 print(f"  [!] Faltan columnas clave en {ws.title}, saltando...")
                 continue
@@ -161,15 +167,34 @@ def ejecutar_laboratorio():
                 # Validación a prueba de espacios en el nombre de la paquetería
                 paqueteria_limpia = fila_paqueteria.replace(" ", "")
                 if requiere_rastreo and "PAQUETEXPRESS" in paqueteria_limpia and guia_a_rastrear:
-                    taller_str = str(fila[idx_taller]).strip() if (idx_taller is not None and len(fila) > idx_taller) else "CDR"
-                    filas_pendientes.append((i + 2, guia_a_rastrear, fila_estatus, fecha_invalida, taller_str, es_devolucion))
+                    def limpiar_val(idx_c):
+                        if idx_c is None or len(fila) <= idx_c:
+                            return ""
+                        v = str(fila[idx_c]).strip()
+                        if v.upper() in ["", "NAN", "NONE"]:
+                            return ""
+                        return v[:-2] if v.endswith(".0") else v
+
+                    taller_str = limpiar_val(idx_taller) or "CDR"
+                    sin_str = limpiar_val(idx_siniestro)
+                    marca_str = limpiar_val(idx_marca)
+                    modelo_str = limpiar_val(idx_modelo)
+                    anio_str = limpiar_val(idx_anio)
+
+                    auto_base = modelo_str if (marca_str and modelo_str.upper().startswith(marca_str.upper())) else f"{marca_str} {modelo_str}".strip()
+                    auto_str = f"{auto_base} {anio_str}".strip()
+                    if len(auto_str) > 26:
+                        auto_str = auto_str[:25].rstrip() + "…"
+
+                    etiqueta_unidad = f"{sin_str} - {auto_str}" if (sin_str and auto_str) else (sin_str or auto_str or f"Fila {i + 2}")
+                    filas_pendientes.append((i + 2, guia_a_rastrear, fila_estatus, fecha_invalida, taller_str, es_devolucion, etiqueta_unidad))
 
             total_f = len(filas_pendientes)
             print(f"-> Se detectaron {total_f} partida(s) activas con guía Paquetexpress.\n")
 
             celdas_a_actualizar = []
             
-            for idx_item, (num_fila, fila_guia, fila_estatus, fecha_invalida, taller_str, es_devolucion) in enumerate(filas_pendientes, start=1):
+            for idx_item, (num_fila, fila_guia, fila_estatus, fecha_invalida, taller_str, es_devolucion, etiqueta_unidad) in enumerate(filas_pendientes, start=1):
                 if fila_guia in cache_guias:
                     nuevo_estatus_envio, fecha_recibido_extraida = cache_guias[fila_guia]
                 else:
@@ -178,12 +203,12 @@ def ejecutar_laboratorio():
                     time.sleep(1.2)
                 
                 if nuevo_estatus_envio == "Pendiente de actualización":
-                    print(f"  ⏳ [{idx_item:02d}/{total_f:02d}] Fila {num_fila:<4} | {taller_str} | Guía {fila_guia} ➔ Sin avance (En sitio)")
+                    print(f"  ⏳ [{idx_item:02d}/{total_f:02d}] {etiqueta_unidad} | {taller_str} | Guía {fila_guia} ➔ Sin avance (En sitio)")
                 else:
                     icono = "📦" if "ENTREGADO" in nuevo_estatus_envio.upper() else "🚚"
                     tipo_viaje = "(Retorno)" if es_devolucion else "(Ida)"
                     txt_fecha = f" | Fecha: {fecha_recibido_extraida}" if fecha_recibido_extraida else ""
-                    print(f"  {icono} [{idx_item:02d}/{total_f:02d}] Fila {num_fila:<4} | {taller_str} | Guía {tipo_viaje} {fila_guia} ➔ {nuevo_estatus_envio}{txt_fecha}")
+                    print(f"  {icono} [{idx_item:02d}/{total_f:02d}] {etiqueta_unidad} | {taller_str} | Guía {tipo_viaje} {fila_guia} ➔ {nuevo_estatus_envio}{txt_fecha}")
                     
                     # Actualiza la columna de "Rastreo API"
                     celdas_a_actualizar.append(gspread.Cell(row=num_fila, col=idx_estatus_envio+1, value=nuevo_estatus_envio))

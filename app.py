@@ -8691,7 +8691,7 @@ if permiso_edicion:
                         cambios_a_guardar.setdefault(k, {})['guia'] = guia_actual
                         if guia_actual not in ['', 'nan', 'None', 'NAN']:
                             cambios_bd_compras.setdefault(k, {})['recibido'] = 'SI'
-                            if 'estatus' not in cambios_a_guardar.get(k, {}) and orig['estatus_db'] in ['EN PROCESAMIENTO', 'POR CONFIRMAR', '']:
+                            if 'estatus' not in cambios_a_guardar.get(k, {}) and orig['estatus_db'] in ['EN PROCESAMIENTO', 'POR CONFIRMAR', 'PEND. ENVÍO', 'PEND. ENVIO', '']:
                                 cambios_a_guardar[k]['estatus'] = 'EN TRANSITO'
                                 cambios_a_guardar[k]['fecha_envio'] = fecha_hoy_sistema
                     if venc_actual and venc_actual != orig['vencimiento_db'] and 'vencimiento' not in cambios_a_guardar.get(k, {}): cambios_a_guardar.setdefault(k, {})['vencimiento'] = venc_actual

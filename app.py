@@ -4607,11 +4607,12 @@ elif vista_actual == "⚙️ Panel Operativo":
 
     regex_excluir = "CONFIRMAR|ENTREGADO|PAGO A TALLER|RECIBIDO|FACTURADO|CANCELADO|RECOLEC|REEMBOLSO|PÉRDIDA TOTAL|PAGO DE DAÑOS"
     regex_excluir_venc = regex_excluir + "|PEND\\. ENV"
-    df_vencimientos = df_filtrado[(df_filtrado[col_vencimiento] == hoy_str) & (~df_filtrado[col_estatus].astype(str).str.upper().str.contains(regex_excluir_venc)) & (df_filtrado[col_estatus].fillna('').astype(str).str.strip() != "")].copy() if col_vencimiento else pd.DataFrame()
+    mask_no_pend_env = (~df_filtrado[col_comentarios].fillna('').astype(str).str.upper().str.contains("PEND\\. ENV")) if (col_comentarios and col_comentarios in df_filtrado.columns) else pd.Series(True, index=df_filtrado.index)
+    df_vencimientos = df_filtrado[(df_filtrado[col_vencimiento] == hoy_str) & (~df_filtrado[col_estatus].astype(str).str.upper().str.contains(regex_excluir_venc)) & (df_filtrado[col_estatus].fillna('').astype(str).str.strip() != "") & mask_no_pend_env].copy() if col_vencimiento else pd.DataFrame()
 
     if col_vencimiento and not df_filtrado.empty:
         fechas_venc_filtro = df_filtrado[col_vencimiento].apply(parse_dt_safe_op)
-        df_atrasadas = df_filtrado[(fechas_venc_filtro < hoy_dt) & (df_filtrado[col_vencimiento] != '') & (~df_filtrado[col_estatus].astype(str).str.upper().str.contains(regex_excluir_venc)) & (df_filtrado[col_estatus].fillna('').astype(str).str.strip() != "")].copy()
+        df_atrasadas = df_filtrado[(fechas_venc_filtro < hoy_dt) & (df_filtrado[col_vencimiento] != '') & (~df_filtrado[col_estatus].astype(str).str.upper().str.contains(regex_excluir_venc)) & (df_filtrado[col_estatus].fillna('').astype(str).str.strip() != "") & mask_no_pend_env].copy()
     else:
         df_atrasadas = pd.DataFrame()
 
@@ -4825,12 +4826,13 @@ elif vista_actual == "⚙️ Panel Operativo":
         dfs_editados = []
         if not df_asignados.empty:
             if col_estatus:
-                estatus_upper = df_asignados[col_estatus].astype(str).str.upper()
-                df_asignados['Entregado'] = estatus_upper.str.contains("ENTREGADO")
-                df_asignados['Recibido'] = estatus_upper.str.contains("RECIBIDO")
-                df_asignados['Pend_Envio'] = estatus_upper.str.contains("PEND\\. ENV")
-                df_asignados['Cancelar'] = estatus_upper.str.contains("CANCELADO")
-                df_asignados['Pago_Danos'] = estatus_upper.str.contains("PAGO DE DAÑOS")
+            estatus_upper = df_asignados[col_estatus].astype(str).str.upper()
+            coment_upper_asig = df_asignados[col_comentarios].fillna('').astype(str).str.upper() if (col_comentarios and col_comentarios in df_asignados.columns) else pd.Series('', index=df_asignados.index)
+            df_asignados['Entregado'] = estatus_upper.str.contains("ENTREGADO")
+            df_asignados['Recibido'] = estatus_upper.str.contains("RECIBIDO")
+            df_asignados['Pend_Envio'] = coment_upper_asig.str.contains("PEND\\. ENV") | estatus_upper.str.contains("PEND\\. ENV")
+            df_asignados['Cancelar'] = estatus_upper.str.contains("CANCELADO")
+            df_asignados['Pago_Danos'] = estatus_upper.str.contains("PAGO DE DAÑOS")
             
             for taller, df_taller in df_asignados.groupby(col_taller):
                 n_sin_t = df_taller['Agrupador_Visual'].nunique()
@@ -8517,7 +8519,11 @@ if permiso_edicion:
                     k = generar_llave(row.get(col_id, ''), row.get(col_desc, ''))
                     orig = originales.get(k, {'comentario': '', 'paqueteria': '', 'guia': '', 'estatus_db': ''})
 
-                    nuevo_estatus = "CANCELADO" if row.get('Cancelar') else ("PEND. ENVÍO" if row.get('Pend_Envio') else None)
+                    nuevo_estatus = "CANCELADO" if row.get('Cancelar') else None
+                if row.get('Pend_Envio'):
+                    c_base_pe = str(row.get(col_comentarios, '')).strip()
+                    if "[PEND. ENVÍO]" not in c_base_pe.upper() and "[PEND. ENVIO]" not in c_base_pe.upper():
+                        cambios_a_guardar.setdefault(k, {})['comentario'] = f"[PEND. ENVÍO] {c_base_pe}".strip()
                     comentario_actual = str(row.get(col_comentarios, '')).strip()
                     paq_actual = str(row.get(col_paqueteria, '')).strip()
                     guia_actual = str(row.get(col_guia, '')).strip()
@@ -8676,15 +8682,19 @@ if permiso_edicion:
                         cambios_a_guardar[k]['fecha_recibido'] = fecha_hoy_sistema
                     elif row.get('Entregado') and 'estatus' not in cambios_a_guardar.get(k, {}): 
                         cambios_a_guardar.setdefault(k, {})['estatus'] = "ENTREGADO"
-                    elif row.get('Pend_Envio') and orig['estatus_db'] not in ["PEND. ENVÍO", "PEND. ENVIO"] and 'estatus' not in cambios_a_guardar.get(k, {}):
-                        cambios_a_guardar.setdefault(k, {})['estatus'] = "PEND. ENVÍO"
-                    
+
                     comentario_actual = str(row.get(col_comentarios, '')).strip()
+                    tiene_tag_pe = "[PEND. ENVÍO]" in comentario_actual.upper() or "[PEND. ENVIO]" in comentario_actual.upper()
+                    if row.get('Pend_Envio') and not tiene_tag_pe:
+                        comentario_actual = f"[PEND. ENVÍO] {comentario_actual}".strip()
+                    elif not row.get('Pend_Envio') and tiene_tag_pe:
+                        comentario_actual = re.sub(r'\[PEND\.\s*ENV[ÍI]O\]\s*', '', comentario_actual, flags=re.IGNORECASE).strip()
+
                     paq_actual = str(row.get(col_paqueteria, '')).strip()
                     guia_actual = str(row.get(col_guia, '')).strip()
                     venc_actual = str(row.get(col_vencimiento, '')).strip()
                     asig_actual = str(row.get(col_asignacion, '')).strip()
-                    
+
                     if comentario_actual != orig['comentario']: cambios_a_guardar.setdefault(k, {})['comentario'] = comentario_actual
                     if paq_actual != orig['paqueteria']: cambios_a_guardar.setdefault(k, {})['paqueteria'] = paq_actual
                     if guia_actual != orig['guia']:

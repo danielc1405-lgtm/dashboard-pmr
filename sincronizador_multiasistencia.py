@@ -815,12 +815,16 @@ def vaciar_a_base_maestra(partidas_web):
             
             if c_est is not None and c_venc is not None and c_sin is not None:
                 datos_act = hoja_ws.get_all_values()
+                headers_act = [str(h).strip().upper() for h in datos_act[0]] if datos_act else []
+                c_com = next((i for i, h in enumerate(headers_act) if "COMENTARIO" in h or "OBSERVACION" in h), None)
                 for j, r in enumerate(datos_act):
                     if j == 0: continue
                     def g_val(row_array, index): return str(row_array[index]).strip() if index is not None and index < len(row_array) else ""
                     
                     estatus = g_val(r, c_est).upper()
-                    if estatus in ["PEND. ENVÍO", "PEND. ENVIO"]:
+                    coment_up = g_val(r, c_com).upper() if c_com is not None else ""
+                    es_pend_envio = ("PEND. ENV" in coment_up) or (estatus in ["PEND. ENVÍO", "PEND. ENVIO"])
+                    if estatus in ["POR CONFIRMAR", "EN PROCESAMIENTO", "EN TRANSITO", "PEND. ENVÍO", "PEND. ENVIO"] and es_pend_envio:
                         sin_val = g_val(r, c_sin).replace('.0','')
                         taller_val = g_val(r, c_taller)[:20] if g_val(r, c_taller) else 'N/A'
                         desc_val = g_val(r, c_desc)

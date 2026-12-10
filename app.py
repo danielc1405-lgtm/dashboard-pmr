@@ -4826,13 +4826,13 @@ elif vista_actual == "⚙️ Panel Operativo":
         dfs_editados = []
         if not df_asignados.empty:
             if col_estatus:
-            estatus_upper = df_asignados[col_estatus].astype(str).str.upper()
-            coment_upper_asig = df_asignados[col_comentarios].fillna('').astype(str).str.upper() if (col_comentarios and col_comentarios in df_asignados.columns) else pd.Series('', index=df_asignados.index)
-            df_asignados['Entregado'] = estatus_upper.str.contains("ENTREGADO")
-            df_asignados['Recibido'] = estatus_upper.str.contains("RECIBIDO")
-            df_asignados['Pend_Envio'] = coment_upper_asig.str.contains("PEND\\. ENV") | estatus_upper.str.contains("PEND\\. ENV")
-            df_asignados['Cancelar'] = estatus_upper.str.contains("CANCELADO")
-            df_asignados['Pago_Danos'] = estatus_upper.str.contains("PAGO DE DAÑOS")
+                estatus_upper = df_asignados[col_estatus].astype(str).str.upper()
+                coment_upper_asig = df_asignados[col_comentarios].fillna('').astype(str).str.upper() if (col_comentarios and col_comentarios in df_asignados.columns) else pd.Series('', index=df_asignados.index)
+                df_asignados['Entregado'] = estatus_upper.str.contains("ENTREGADO")
+                df_asignados['Recibido'] = estatus_upper.str.contains("RECIBIDO")
+                df_asignados['Pend_Envio'] = coment_upper_asig.str.contains("PEND\\. ENV") | estatus_upper.str.contains("PEND\\. ENV")
+                df_asignados['Cancelar'] = estatus_upper.str.contains("CANCELADO")
+                df_asignados['Pago_Danos'] = estatus_upper.str.contains("PAGO DE DAÑOS")
             
             for taller, df_taller in df_asignados.groupby(col_taller):
                 n_sin_t = df_taller['Agrupador_Visual'].nunique()

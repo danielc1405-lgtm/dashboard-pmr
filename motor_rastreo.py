@@ -93,7 +93,7 @@ def ejecutar_laboratorio():
     print("   RADAR PAQUETEXPRESS -> BASE MAESTRA EN VIVO    ")
     print("==================================================")
     doc = conectar_sheets()
-    hojas_a_procesar = [doc.worksheet("BD_UNIFICADA")]
+    hojas_a_procesar = [doc.worksheet("BD_UNIFICADA"), doc.worksheet("BD_HISTORICO")]
 
     agente_humano = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36"
 
@@ -158,7 +158,7 @@ def ejecutar_laboratorio():
                         requiere_rastreo = True
                 
                 # 2. Si es envío normal de ida
-                elif (fila_estatus in ["EN TRANSITO", "EN PROCESAMIENTO"]) or (fila_estatus == "ENTREGADO" and fecha_invalida):
+                elif (fila_estatus in ["EN TRANSITO", "EN PROCESAMIENTO", "PEND. ENVÍO", "PEND. ENVIO"]) or (fila_estatus == "ENTREGADO" and fecha_invalida):
                     if guia_normal:
                         guia_a_rastrear = guia_normal
                         es_devolucion = False
@@ -204,6 +204,9 @@ def ejecutar_laboratorio():
                 
                 if nuevo_estatus_envio == "Pendiente de actualización":
                     print(f"  ⏳ [{idx_item:02d}/{total_f:02d}] {etiqueta_unidad} | {taller_str} | Guía {fila_guia} ➔ Sin avance (En sitio)")
+                    est_actual_celda = str(datos[num_fila - 1][idx_estatus_envio]).strip().upper() if len(datos[num_fila - 1]) > idx_estatus_envio else ""
+                    if not est_actual_celda or "API NO RESPONDE" in est_actual_celda:
+                        celdas_a_actualizar.append(gspread.Cell(row=num_fila, col=idx_estatus_envio+1, value=nuevo_estatus_envio))
                 else:
                     icono = "📦" if "ENTREGADO" in nuevo_estatus_envio.upper() else "🚚"
                     tipo_viaje = "(Retorno)" if es_devolucion else "(Ida)"
@@ -218,7 +221,7 @@ def ejecutar_laboratorio():
                         if es_devolucion:
                             # Si era una recolección y ya se entregó, se marca como devuelto a la base
                             celdas_a_actualizar.append(gspread.Cell(row=num_fila, col=idx_estatus+1, value="RECIBIDO EN BASE"))
-                        elif fila_estatus in ["EN TRANSITO", "EN PROCESAMIENTO"]:
+                        elif fila_estatus in ["EN TRANSITO", "EN PROCESAMIENTO", "PEND. ENVÍO", "PEND. ENVIO"]:
                             # Si era un envío de ida y ya se entregó al taller
                             celdas_a_actualizar.append(gspread.Cell(row=num_fila, col=idx_estatus+1, value="ENTREGADO"))
                     

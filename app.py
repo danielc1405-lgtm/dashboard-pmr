@@ -8513,7 +8513,7 @@ elif vista_actual == "🛠️ Cuartel General":
                         vehiculo_homologado = " | ".join([p for p in [v_auto, v_ano, v_vin] if p and p not in ['NAN', 'NONE']])
                         cambios_a_guardar[k]['compra_vehiculo'] = vehiculo_homologado
 
-            for df_venc in [df_editado_venc, df_editado_atrasadas]:
+        for df_venc in [df_editado_venc, df_editado_atrasadas]:
             if not df_venc.empty:
                 for _, row in df_venc.iterrows():
                     k = generar_llave(row.get(col_id, ''), row.get(col_desc, ''))

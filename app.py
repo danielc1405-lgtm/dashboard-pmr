@@ -8333,198 +8333,198 @@ elif vista_actual == "🛠️ Cuartel General":
                 if os.path.exists("evidencia_despues_grabar.png"):
                     c_ev2.image("evidencia_despues_grabar.png", caption="2. Respuesta del portal tras presionar Grabar")
 
-# ==============================================================================
-# === [BLOQUE 10: MOTOR DE GUARDADO Y SINCRONIZACIÓN] ===
-# ==============================================================================
-trigger_rem = st.session_state.pop('trigger_remision_manual', None)
+    # ==============================================================================
+    # === [BLOQUE 10: MOTOR DE GUARDADO Y SINCRONIZACIÓN] ===
+    # ==============================================================================
+    trigger_rem = st.session_state.pop('trigger_remision_manual', None)
 
-if permiso_edicion:
-    if btn_guardar or trigger_rem:
-        st.session_state['pdfs_list'] = []
-        st.session_state['avisos_remision'] = []
+    if permiso_edicion:
+        if btn_guardar or trigger_rem:
+            st.session_state['pdfs_list'] = []
+            st.session_state['avisos_remision'] = []
     
-    def generar_llave(id_val, desc_val):
-        id_str = str(id_val).strip().upper()
-        if id_str.endswith('.0'): id_str = id_str[:-2]
-        desc_str = ' '.join(str(desc_val).strip().upper().split())
-        return (id_str if id_str not in ['NAN', 'NONE'] else '', desc_str if desc_str not in ['NAN', 'NONE'] else '')
+        def generar_llave(id_val, desc_val):
+            id_str = str(id_val).strip().upper()
+            if id_str.endswith('.0'): id_str = id_str[:-2]
+            desc_str = ' '.join(str(desc_val).strip().upper().split())
+            return (id_str if id_str not in ['NAN', 'NONE'] else '', desc_str if desc_str not in ['NAN', 'NONE'] else '')
 
-    def buscar_columna(df_o_lista, exactos, parciales, excluidos=["ENV", "PAGO"]):
-        cols = df_o_lista.columns if hasattr(df_o_lista, 'columns') else df_o_lista
-        cols_up = [str(c).strip().upper() for c in cols]
-        for ex in exactos:
-            if ex in cols_up: return cols[cols_up.index(ex)]
-        for i, c_up in enumerate(cols_up):
-            for p in parciales:
-                if p in c_up and not any(exc in c_up for exc in excluidos): return cols[i]
-        return None
+        def buscar_columna(df_o_lista, exactos, parciales, excluidos=["ENV", "PAGO"]):
+            cols = df_o_lista.columns if hasattr(df_o_lista, 'columns') else df_o_lista
+            cols_up = [str(c).strip().upper() for c in cols]
+            for ex in exactos:
+                if ex in cols_up: return cols[cols_up.index(ex)]
+            for i, c_up in enumerate(cols_up):
+                for p in parciales:
+                    if p in c_up and not any(exc in c_up for exc in excluidos): return cols[i]
+            return None
 
-    col_id_univ = buscar_columna(df_completo, ["PEDIDO / SINIESTRO", "SINIESTRO"], ["SINIESTRO"])
-    col_desc_univ = buscar_columna(df_completo, ["DESCRIPCIÓN", "DESCRIPCION"], ["DESCRIPCI", "REFACCI"])
-    col_estatus_univ = buscar_columna(df_completo, ["ESTATUS", "STATUS"], ["ESTATUS", "STATUS"])
-    col_taller_univ = buscar_columna(df_completo, ["TALLER", "CDR"], ["TALLER"])
-    col_marca_univ = buscar_columna(df_completo, ["MARCA"], ["MARCA"])
-    col_modelo_univ = buscar_columna(df_completo, ["MODELO"], ["MODELO"])
-    col_cant_univ = buscar_columna(df_completo, ["CANTIDAD", "CANT"], ["CANTIDAD", "CANT"])
-    col_paqueteria_univ = buscar_columna(df_completo, ["PAQUETERIA", "PAQUETERÍA"], ["PAQUETER"])
-    col_guia_univ = buscar_columna(df_completo, ["GUIA", "GUÍA", "NO. GUIA"], ["GUIA", "GUÍA"], excluidos=["RETORNO", "DEV", "ENV", "PAGO"])
-    col_guia_dev_univ = buscar_columna(df_completo, ["GUIA RETORNO", "GUÍA RETORNO", "GUIA DEVOLUCION", "GUÍA DEVOLUCIÓN"], ["GUIA RET", "GUIA DEV"])
-    col_rem_univ = buscar_columna(df_completo, ["REMISION", "REMISIÓN", "FOLIO REMISION"], ["REMISION", "REMISIÓN"])
-    col_coment_univ = buscar_columna(df_completo, ["COMENTARIOS", "OBSERVACIONES", "COMENTARIO", "OBSERVACION"], ["COMENTARIO", "OBSERVACION"])
-    col_venc_univ = buscar_columna(df_completo, ["VENCIMIENTO", "FECHA VENCIMIENTO", "PROMESA"], ["VENCIMIENTO", "PROMESA"])
-    col_asig_univ = buscar_columna(df_completo, ["ASIGNACION", "FECHA ASIGNACION"], ["ASIGNACI"])
+        col_id_univ = buscar_columna(df_completo, ["PEDIDO / SINIESTRO", "SINIESTRO"], ["SINIESTRO"])
+        col_desc_univ = buscar_columna(df_completo, ["DESCRIPCIÓN", "DESCRIPCION"], ["DESCRIPCI", "REFACCI"])
+        col_estatus_univ = buscar_columna(df_completo, ["ESTATUS", "STATUS"], ["ESTATUS", "STATUS"])
+        col_taller_univ = buscar_columna(df_completo, ["TALLER", "CDR"], ["TALLER"])
+        col_marca_univ = buscar_columna(df_completo, ["MARCA"], ["MARCA"])
+        col_modelo_univ = buscar_columna(df_completo, ["MODELO"], ["MODELO"])
+        col_cant_univ = buscar_columna(df_completo, ["CANTIDAD", "CANT"], ["CANTIDAD", "CANT"])
+        col_paqueteria_univ = buscar_columna(df_completo, ["PAQUETERIA", "PAQUETERÍA"], ["PAQUETER"])
+        col_guia_univ = buscar_columna(df_completo, ["GUIA", "GUÍA", "NO. GUIA"], ["GUIA", "GUÍA"], excluidos=["RETORNO", "DEV", "ENV", "PAGO"])
+        col_guia_dev_univ = buscar_columna(df_completo, ["GUIA RETORNO", "GUÍA RETORNO", "GUIA DEVOLUCION", "GUÍA DEVOLUCIÓN"], ["GUIA RET", "GUIA DEV"])
+        col_rem_univ = buscar_columna(df_completo, ["REMISION", "REMISIÓN", "FOLIO REMISION"], ["REMISION", "REMISIÓN"])
+        col_coment_univ = buscar_columna(df_completo, ["COMENTARIOS", "OBSERVACIONES", "COMENTARIO", "OBSERVACION"], ["COMENTARIO", "OBSERVACION"])
+        col_venc_univ = buscar_columna(df_completo, ["VENCIMIENTO", "FECHA VENCIMIENTO", "PROMESA"], ["VENCIMIENTO", "PROMESA"])
+        col_asig_univ = buscar_columna(df_completo, ["ASIGNACION", "FECHA ASIGNACION"], ["ASIGNACI"])
     
-    # Filtrar todas las tablas operativas estrictamente por edited_rows (Cero falsos positivos y máxima velocidad)
-    def filtrar_solo_editadas(df_ed, state_key):
-        if df_ed is None or not isinstance(df_ed, pd.DataFrame) or df_ed.empty:
-            return pd.DataFrame()
-        filas_idx = [
-            int(i) for i in st.session_state.get(state_key, {}).get("edited_rows", {}).keys()
-            if str(i).isdigit() and int(i) < len(df_ed)
-        ]
-        return df_ed.iloc[filas_idx].copy() if filas_idx else pd.DataFrame()
+        # Filtrar todas las tablas operativas estrictamente por edited_rows (Cero falsos positivos y máxima velocidad)
+        def filtrar_solo_editadas(df_ed, state_key):
+            if df_ed is None or not isinstance(df_ed, pd.DataFrame) or df_ed.empty:
+                return pd.DataFrame()
+            filas_idx = [
+                int(i) for i in st.session_state.get(state_key, {}).get("edited_rows", {}).keys()
+                if str(i).isdigit() and int(i) < len(df_ed)
+            ]
+            return df_ed.iloc[filas_idx].copy() if filas_idx else pd.DataFrame()
 
-    df_editado_venc = filtrar_solo_editadas(df_editado_venc, "ed_venc")
-    df_editado_atrasadas = filtrar_solo_editadas(df_editado_atrasadas, "ed_atr")
-    df_editado_cobro = filtrar_solo_editadas(df_editado_cobro, "ed_entregados_op_dia" if vista_actual == "🚚 Operación del Día" else "ed_cobro")
-    df_editado_reemb = filtrar_solo_editadas(df_editado_reemb, "ed_reemb")
-    if 'df_editado_rec' in locals():
-        df_editado_rec = filtrar_solo_editadas(df_editado_rec, "ed_rec_panel")
-    if 'df_editado_transito_op' in locals():
-        df_editado_transito_op = filtrar_solo_editadas(df_editado_transito_op, "ed_transito_op_dia")
-    df_editado_fact = filtrar_solo_editadas(df_editado_fact, "ed_facturacion")
+        df_editado_venc = filtrar_solo_editadas(df_editado_venc, "ed_venc")
+        df_editado_atrasadas = filtrar_solo_editadas(df_editado_atrasadas, "ed_atr")
+        df_editado_cobro = filtrar_solo_editadas(df_editado_cobro, "ed_entregados_op_dia" if vista_actual == "🚚 Operación del Día" else "ed_cobro")
+        df_editado_reemb = filtrar_solo_editadas(df_editado_reemb, "ed_reemb")
+        if 'df_editado_rec' in locals():
+            df_editado_rec = filtrar_solo_editadas(df_editado_rec, "ed_rec_panel")
+        if 'df_editado_transito_op' in locals():
+            df_editado_transito_op = filtrar_solo_editadas(df_editado_transito_op, "ed_transito_op_dia")
+        df_editado_fact = filtrar_solo_editadas(df_editado_fact, "ed_facturacion")
 
-    if vista_actual == "🛒 Compras":
-        k_cap_fast = f"ed_pendientes_compra_rapida_{st.session_state.get('reset_key_compras', 0)}"
-        st.session_state['df_cap_edit_temp'] = filtrar_solo_editadas(st.session_state.get('df_cap_edit_temp', pd.DataFrame()), k_cap_fast)
+        if vista_actual == "🛒 Compras":
+            k_cap_fast = f"ed_pendientes_compra_rapida_{st.session_state.get('reset_key_compras', 0)}"
+            st.session_state['df_cap_edit_temp'] = filtrar_solo_editadas(st.session_state.get('df_cap_edit_temp', pd.DataFrame()), k_cap_fast)
 
-    hay_ediciones_activas = any(
-        isinstance(d, pd.DataFrame) and not d.empty for d in [
-            df_editado_conf, df_editado_venc, df_editado_atrasadas, df_editado_cobro,
-            df_editado, df_editado_reemb,
-            locals().get('df_editado_rec', pd.DataFrame()),
-            locals().get('df_editado_transito_op', pd.DataFrame()),
-            df_editado_fact,
-            st.session_state.get('df_cap_edit_temp', pd.DataFrame()) if vista_actual == "🛒 Compras" else pd.DataFrame(),
-            filtrar_solo_editadas(st.session_state.get('df_editado_compras_temp', pd.DataFrame()), "ed_compras_main") if vista_actual == "🛒 Compras" else pd.DataFrame()
-        ]
-    )
+        hay_ediciones_activas = any(
+            isinstance(d, pd.DataFrame) and not d.empty for d in [
+                df_editado_conf, df_editado_venc, df_editado_atrasadas, df_editado_cobro,
+                df_editado, df_editado_reemb,
+                locals().get('df_editado_rec', pd.DataFrame()),
+                locals().get('df_editado_transito_op', pd.DataFrame()),
+                df_editado_fact,
+                st.session_state.get('df_cap_edit_temp', pd.DataFrame()) if vista_actual == "🛒 Compras" else pd.DataFrame(),
+                filtrar_solo_editadas(st.session_state.get('df_editado_compras_temp', pd.DataFrame()), "ed_compras_main") if vista_actual == "🛒 Compras" else pd.DataFrame()
+            ]
+        )
 
-    originales = {}
-    compras_previas_map = {}
-    if hay_ediciones_activas or btn_guardar or trigger_rem:
-        for _, r in df_completo.iterrows():
-            k = generar_llave(r.get(col_id_univ, ''), r.get(col_desc_univ, ''))
-            raw_venc = str(r.get(col_venc_univ, '')).strip() if col_venc_univ else ""
-            venc_formateada = estandarizar_fechas_mx(raw_venc) if raw_venc else ""
+        originales = {}
+        compras_previas_map = {}
+        if hay_ediciones_activas or btn_guardar or trigger_rem:
+            for _, r in df_completo.iterrows():
+                k = generar_llave(r.get(col_id_univ, ''), r.get(col_desc_univ, ''))
+                raw_venc = str(r.get(col_venc_univ, '')).strip() if col_venc_univ else ""
+                venc_formateada = estandarizar_fechas_mx(raw_venc) if raw_venc else ""
 
-            originales[k] = {
-                'comentario': str(r.get(col_coment_univ, '')).strip() if col_coment_univ else '',
-                'paqueteria': str(r.get(col_paqueteria_univ, '')).strip() if col_paqueteria_univ else '',
-                'guia': str(r.get(col_guia_univ, '')).strip() if col_guia_univ else '',
-                'guia_retorno': str(r.get(col_guia_dev_univ, '')).strip() if col_guia_dev_univ else '',
-                'estatus_db': str(r.get(col_estatus_univ, '')).strip().upper() if col_estatus_univ else '',
-                'remision_bool': str(r.get(col_rem_univ, '')).strip() != '' if col_rem_univ else False,
-                'vencimiento_db': venc_formateada,
-                'asignacion_db': str(r.get(col_asig_univ, '')).strip() if col_asig_univ else ''
-            }
-
-        if not df_compras.empty:
-            for _, r_cp in df_compras.iterrows():
-                k_cp = generar_llave(r_cp.get('Siniestro', ''), r_cp.get('Descripción Pieza', ''))
-                try:
-                    c_cp_f = float(str(r_cp.get('Costo Compra', '0')).replace('$', '').replace(',', '').strip() or 0.0)
-                except Exception:
-                    c_cp_f = 0.0
-                compras_previas_map[k_cp] = {
-                    'prov': str(r_cp.get('Proveedor', '')).strip(),
-                    'costo': round(c_cp_f, 2),
-                    'estatus_pago': str(r_cp.get('Estatus Pago', '')).strip().upper()
+                originales[k] = {
+                    'comentario': str(r.get(col_coment_univ, '')).strip() if col_coment_univ else '',
+                    'paqueteria': str(r.get(col_paqueteria_univ, '')).strip() if col_paqueteria_univ else '',
+                    'guia': str(r.get(col_guia_univ, '')).strip() if col_guia_univ else '',
+                    'guia_retorno': str(r.get(col_guia_dev_univ, '')).strip() if col_guia_dev_univ else '',
+                    'estatus_db': str(r.get(col_estatus_univ, '')).strip().upper() if col_estatus_univ else '',
+                    'remision_bool': str(r.get(col_rem_univ, '')).strip() != '' if col_rem_univ else False,
+                    'vencimiento_db': venc_formateada,
+                    'asignacion_db': str(r.get(col_asig_univ, '')).strip() if col_asig_univ else ''
                 }
 
-    cambios_a_guardar = {}
-    cambios_bd_compras = {}
-    def fmt_fecha_es_b10(dt_val):
-        meses_es_b10 = {1:'ene', 2:'feb', 3:'mar', 4:'abr', 5:'may', 6:'jun', 7:'jul', 8:'ago', 9:'sep', 10:'oct', 11:'nov', 12:'dic'}
-        dt_p = pd.to_datetime(dt_val)
-        return f"{dt_p.day:02d}/{meses_es_b10[dt_p.month]}/{dt_p.strftime('%y')}"
+            if not df_compras.empty:
+                for _, r_cp in df_compras.iterrows():
+                    k_cp = generar_llave(r_cp.get('Siniestro', ''), r_cp.get('Descripción Pieza', ''))
+                    try:
+                        c_cp_f = float(str(r_cp.get('Costo Compra', '0')).replace('$', '').replace(',', '').strip() or 0.0)
+                    except Exception:
+                        c_cp_f = 0.0
+                    compras_previas_map[k_cp] = {
+                        'prov': str(r_cp.get('Proveedor', '')).strip(),
+                        'costo': round(c_cp_f, 2),
+                        'estatus_pago': str(r_cp.get('Estatus Pago', '')).strip().upper()
+                    }
 
-    tz_mx = datetime.timezone(datetime.timedelta(hours=-6))
-    fecha_hoy_sistema = fmt_fecha_es_b10(datetime.datetime.now(tz_mx))
+        cambios_a_guardar = {}
+        cambios_bd_compras = {}
+        def fmt_fecha_es_b10(dt_val):
+            meses_es_b10 = {1:'ene', 2:'feb', 3:'mar', 4:'abr', 5:'may', 6:'jun', 7:'jul', 8:'ago', 9:'sep', 10:'oct', 11:'nov', 12:'dic'}
+            dt_p = pd.to_datetime(dt_val)
+            return f"{dt_p.day:02d}/{meses_es_b10[dt_p.month]}/{dt_p.strftime('%y')}"
 
-    if trigger_rem:
-        dir_trig = str(trigger_rem.get('direccion_elegida', '')).strip()
-        nota_trig = str(trigger_rem.get('nota_remision', '')).strip()
-        for desc in trigger_rem['descripciones']:
-            k = generar_llave(trigger_rem['siniestro'], desc)
-            orig = originales.get(k, {'remision_bool': False})
-            cambios_a_guardar.setdefault(k, {}).update({
-                'estatus': 'EN TRANSITO',
-                'imprimir_remision': True,
-                'usuario_rem': st.session_state.get('usuario_actual', 'Sistema'),
-                'fecha_envio': fecha_hoy_sistema,
-                'direccion_elegida': dir_trig,
-                'nota_remision': nota_trig
-            })
-            if not orig['remision_bool']: cambios_a_guardar[k]['generar_nuevo_folio'] = True
+        tz_mx = datetime.timezone(datetime.timedelta(hours=-6))
+        fecha_hoy_sistema = fmt_fecha_es_b10(datetime.datetime.now(tz_mx))
 
-    if hay_ediciones_activas:
-        if not df_editado_conf.empty:
-            for _, row in df_editado_conf.iterrows():
-                k = generar_llave(row.get(col_id, ''), row.get(col_desc, ''))
-                orig = originales.get(k, {'comentario': '', 'estatus_db': ''})
+        if trigger_rem:
+            dir_trig = str(trigger_rem.get('direccion_elegida', '')).strip()
+            nota_trig = str(trigger_rem.get('nota_remision', '')).strip()
+            for desc in trigger_rem['descripciones']:
+                k = generar_llave(trigger_rem['siniestro'], desc)
+                orig = originales.get(k, {'remision_bool': False})
+                cambios_a_guardar.setdefault(k, {}).update({
+                    'estatus': 'EN TRANSITO',
+                    'imprimir_remision': True,
+                    'usuario_rem': st.session_state.get('usuario_actual', 'Sistema'),
+                    'fecha_envio': fecha_hoy_sistema,
+                    'direccion_elegida': dir_trig,
+                    'nota_remision': nota_trig
+                })
+                if not orig['remision_bool']: cambios_a_guardar[k]['generar_nuevo_folio'] = True
+
+        if hay_ediciones_activas:
+            if not df_editado_conf.empty:
+                for _, row in df_editado_conf.iterrows():
+                    k = generar_llave(row.get(col_id, ''), row.get(col_desc, ''))
+                    orig = originales.get(k, {'comentario': '', 'estatus_db': ''})
                         
-                prov_conf = str(row.get('Proveedor', '')).strip()
-                nuevo_estatus = None
-                if row.get('Pérdida Total'): nuevo_estatus = "PÉRDIDA TOTAL"
-                elif row.get('PDD'): nuevo_estatus = "PAGO DE DAÑOS"
-                elif row.get('Cancelar'): nuevo_estatus = "CANCELADO"
-                elif row.get('Pago_Danos'): nuevo_estatus = "PAGO A TALLER"
-                elif row.get('Confirmar Surtido') or prov_conf not in ['', 'None', 'nan']: 
-                    nuevo_estatus = "EN PROCESAMIENTO"
+                    prov_conf = str(row.get('Proveedor', '')).strip()
+                    nuevo_estatus = None
+                    if row.get('Pérdida Total'): nuevo_estatus = "PÉRDIDA TOTAL"
+                    elif row.get('PDD'): nuevo_estatus = "PAGO DE DAÑOS"
+                    elif row.get('Cancelar'): nuevo_estatus = "CANCELADO"
+                    elif row.get('Pago_Danos'): nuevo_estatus = "PAGO A TALLER"
+                    elif row.get('Confirmar Surtido') or prov_conf not in ['', 'None', 'nan']: 
+                        nuevo_estatus = "EN PROCESAMIENTO"
                 
-                comentario_actual = str(row.get(col_comentarios, '')).strip()
-                if nuevo_estatus and nuevo_estatus != orig['estatus_db']: 
-                    cambios_a_guardar.setdefault(k, {})['estatus'] = nuevo_estatus
-                    if nuevo_estatus in ["EN PROCESAMIENTO", "PAGO A TALLER"]: 
-                        cambios_a_guardar[k]['fecha_confi'] = fecha_hoy_sistema
-                if comentario_actual != orig['comentario']: cambios_a_guardar.setdefault(k, {})['comentario'] = comentario_actual
+                    comentario_actual = str(row.get(col_comentarios, '')).strip()
+                    if nuevo_estatus and nuevo_estatus != orig['estatus_db']: 
+                        cambios_a_guardar.setdefault(k, {})['estatus'] = nuevo_estatus
+                        if nuevo_estatus in ["EN PROCESAMIENTO", "PAGO A TALLER"]: 
+                            cambios_a_guardar[k]['fecha_confi'] = fecha_hoy_sistema
+                    if comentario_actual != orig['comentario']: cambios_a_guardar.setdefault(k, {})['comentario'] = comentario_actual
 
-                # --- CREAR REGISTRO EN BD_COMPRAS (PROVEEDOR O PAGO A TALLER) ---
-                prov_conf = str(row.get('Proveedor', '')).strip()
-                es_pago_taller_conf = bool(row.get('Pago_Danos')) or nuevo_estatus == "PAGO A TALLER"
-                if (prov_conf not in ['', 'None', 'nan'] or es_pago_taller_conf) and nuevo_estatus != "CANCELADO":
-                    taller_limp_c = str(row.get(col_taller, '')).strip()
-                    prov_final_c = prov_conf if prov_conf not in ['', 'None', 'nan'] else f"TALLER: {taller_limp_c.upper()}"
-                    cambios_a_guardar.setdefault(k, {})['crear_compra'] = True
-                    cambios_a_guardar[k]['compra_prov'] = prov_final_c
-                    cambios_a_guardar[k]['compra_costo'] = str(row.get('Costo Compra', '0')).strip()
-                    cambios_a_guardar[k]['compra_taller'] = taller_limp_c
-                    if es_pago_taller_conf and prov_conf in ['', 'None', 'nan']:
-                        cambios_a_guardar[k]['compra_es_taller'] = True
-                        cambios_a_guardar[k]['compra_estatus_pago'] = 'Pendiente'
+                    # --- CREAR REGISTRO EN BD_COMPRAS (PROVEEDOR O PAGO A TALLER) ---
+                    prov_conf = str(row.get('Proveedor', '')).strip()
+                    es_pago_taller_conf = bool(row.get('Pago_Danos')) or nuevo_estatus == "PAGO A TALLER"
+                    if (prov_conf not in ['', 'None', 'nan'] or es_pago_taller_conf) and nuevo_estatus != "CANCELADO":
+                        taller_limp_c = str(row.get(col_taller, '')).strip()
+                        prov_final_c = prov_conf if prov_conf not in ['', 'None', 'nan'] else f"TALLER: {taller_limp_c.upper()}"
+                        cambios_a_guardar.setdefault(k, {})['crear_compra'] = True
+                        cambios_a_guardar[k]['compra_prov'] = prov_final_c
+                        cambios_a_guardar[k]['compra_costo'] = str(row.get('Costo Compra', '0')).strip()
+                        cambios_a_guardar[k]['compra_taller'] = taller_limp_c
+                        if es_pago_taller_conf and prov_conf in ['', 'None', 'nan']:
+                            cambios_a_guardar[k]['compra_es_taller'] = True
+                            cambios_a_guardar[k]['compra_estatus_pago'] = 'Pendiente'
                     
-                    # Armar vehículo homologado
-                    v_info = str(row.get('Vehiculo_Info', '')).strip()
-                    partes = v_info.split(' | ')
-                    v_auto = partes[0].strip() if len(partes) > 0 else v_info
-                    v_ano = partes[1].strip() if len(partes) > 1 else ""
-                    v_vin = str(row.get(col_vin, '')).strip() if col_vin in row else ""
-                    vehiculo_homologado = " | ".join([p for p in [v_auto, v_ano, v_vin] if p and p not in ['NAN', 'NONE']])
-                    cambios_a_guardar[k]['compra_vehiculo'] = vehiculo_homologado
+                        # Armar vehículo homologado
+                        v_info = str(row.get('Vehiculo_Info', '')).strip()
+                        partes = v_info.split(' | ')
+                        v_auto = partes[0].strip() if len(partes) > 0 else v_info
+                        v_ano = partes[1].strip() if len(partes) > 1 else ""
+                        v_vin = str(row.get(col_vin, '')).strip() if col_vin in row else ""
+                        vehiculo_homologado = " | ".join([p for p in [v_auto, v_ano, v_vin] if p and p not in ['NAN', 'NONE']])
+                        cambios_a_guardar[k]['compra_vehiculo'] = vehiculo_homologado
 
-        for df_venc in [df_editado_venc, df_editado_atrasadas]:
+            for df_venc in [df_editado_venc, df_editado_atrasadas]:
             if not df_venc.empty:
                 for _, row in df_venc.iterrows():
                     k = generar_llave(row.get(col_id, ''), row.get(col_desc, ''))
                     orig = originales.get(k, {'comentario': '', 'paqueteria': '', 'guia': '', 'estatus_db': ''})
 
                     nuevo_estatus = "CANCELADO" if row.get('Cancelar') else None
-                if row.get('Pend_Envio'):
-                    c_base_pe = str(row.get(col_comentarios, '')).strip()
-                    if "[PEND. ENVÍO]" not in c_base_pe.upper() and "[PEND. ENVIO]" not in c_base_pe.upper():
-                        cambios_a_guardar.setdefault(k, {})['comentario'] = f"[PEND. ENVÍO] {c_base_pe}".strip()
                     comentario_actual = str(row.get(col_comentarios, '')).strip()
+                    if row.get('Pend_Envio'):
+                        if "[PEND. ENVÍO]" not in comentario_actual.upper() and "[PEND. ENVIO]" not in comentario_actual.upper():
+                            comentario_actual = f"[PEND. ENVÍO] {comentario_actual}".strip()
+
                     paq_actual = str(row.get(col_paqueteria, '')).strip()
                     guia_actual = str(row.get(col_guia, '')).strip()
                     nueva_fecha = row.get('Nueva Fecha')
@@ -8543,682 +8543,682 @@ if permiso_edicion:
                         if guia_actual not in ['', 'nan', 'None', 'NAN']:
                             cambios_bd_compras.setdefault(k, {})['recibido'] = 'SI'
 
-        # --- INICIO DEL BLOQUE A REEMPLAZAR 1 ---
-        if 'df_editado_rec' in locals() and not df_editado_rec.empty:
-            for _, row in df_editado_rec.iterrows():
-                k = generar_llave(row.get(col_id, ''), row.get(col_desc, ''))
-                orig = originales.get(k, {'comentario': '', 'paqueteria': '', 'guia': '', 'guia_retorno': '', 'estatus_db': ''})
+            # --- INICIO DEL BLOQUE A REEMPLAZAR 1 ---
+            if 'df_editado_rec' in locals() and not df_editado_rec.empty:
+                for _, row in df_editado_rec.iterrows():
+                    k = generar_llave(row.get(col_id, ''), row.get(col_desc, ''))
+                    orig = originales.get(k, {'comentario': '', 'paqueteria': '', 'guia': '', 'guia_retorno': '', 'estatus_db': ''})
                 
-                comentario_actual = str(row.get(col_comentarios, '')).strip()
-                paq_actual = str(row.get(col_paqueteria, '')).strip()
-                guia_actual = str(row.get(col_guia, '')).strip()
-                guia_retorno_nueva = str(row.get('Guia_Retorno', '')).strip()
-                en_retorno_chk = bool(row.get('En_Retorno', False))
-                dev_recibida_chk = bool(row.get('Devolucion_Recibida', False))
-                
-                if dev_recibida_chk:
-                    cambios_a_guardar.setdefault(k, {})['estatus'] = 'CANCELADO' 
-                    cambios_a_guardar[k]['estatus_envio'] = 'Devolución Recibida'
-                else:
-                    if comentario_actual != orig['comentario']: cambios_a_guardar.setdefault(k, {})['comentario'] = comentario_actual
-                    if paq_actual != orig['paqueteria']: cambios_a_guardar.setdefault(k, {})['paqueteria'] = paq_actual
-                    if guia_actual != orig['guia']: cambios_a_guardar.setdefault(k, {})['guia'] = guia_actual
-                    
-                    if guia_retorno_nueva != orig['guia_retorno'] and guia_retorno_nueva not in ['', 'nan', 'None', 'NAN']:
-                        cambios_a_guardar.setdefault(k, {})['guia_retorno'] = guia_retorno_nueva
-                        cambios_a_guardar[k]['estatus'] = 'EN TRANSITO (RECOLECCIÓN)'
-                        cambios_a_guardar[k]['estatus_envio'] = 'Recolección en Tránsito'
-                        cambios_a_guardar[k]['fecha_envio'] = fecha_hoy_sistema
-                    elif en_retorno_chk and orig['estatus_db'] != 'EN TRANSITO (RECOLECCIÓN)':
-                        cambios_a_guardar.setdefault(k, {})['estatus'] = 'EN TRANSITO (RECOLECCIÓN)'
-                        cambios_a_guardar[k]['estatus_envio'] = 'Recolección en Tránsito'
-        # --- FIN DEL BLOQUE A REEMPLAZAR 1 ---
-
-        if not df_editado_cobro.empty:
-            for _, row in df_editado_cobro.iterrows():
-                k = generar_llave(row.get(col_id, ''), row.get(col_desc, ''))
-                orig = originales.get(k, {'comentario': '', 'estatus_db': ''})
-                if row.get('Marcar Recibido') and cambios_a_guardar.get(k, {}).get('estatus') != "CANCELADO": 
-                    cambios_a_guardar.setdefault(k, {})['estatus'] = "RECIBIDO"
-                    cambios_a_guardar[k]['fecha_recibido'] = fecha_hoy_sistema
-                comentario_actual = str(row.get(col_comentarios, '')).strip()
-                if comentario_actual != orig['comentario']: cambios_a_guardar.setdefault(k, {})['comentario'] = comentario_actual
-
-                # Control de Costo y Estatus Pago desde Panel Operativo -> Por Recibir
-                if 'Pago_Liquidado' in df_editado_cobro.columns or 'Costo Compra' in df_editado_cobro.columns:
-                    prev_cp = compras_previas_map.get(k)
-                    try:
-                        costo_cb_num = round(float(str(row.get('Costo Compra', '0')).replace('$', '').replace(',', '').strip() or 0.0), 2)
-                    except Exception:
-                        costo_cb_num = 0.0
-                    pagado_cb = bool(row.get('Pago_Liquidado', False))
-                    nuevo_est_pago = "Pagado" if pagado_cb else "Pendiente"
-
-                    if prev_cp is not None:
-                        hubo_cambio_pago = (nuevo_est_pago.upper() != prev_cp.get('estatus_pago', ''))
-                        hubo_cambio_costo = (costo_cb_num != prev_cp.get('costo', 0.0))
-                        if hubo_cambio_pago or hubo_cambio_costo:
-                            cambios_bd_compras.setdefault(k, {})
-                            if hubo_cambio_costo:
-                                cambios_bd_compras[k]['costo'] = str(costo_cb_num)
-                            if hubo_cambio_pago:
-                                cambios_bd_compras[k]['estatus_pago'] = nuevo_est_pago
-                    else:
-                        if costo_cb_num > 0 or pagado_cb:
-                            taller_cb = str(row.get(col_taller, '')).strip()
-                            v_info_cb = str(row.get('Vehiculo_Info', '')).strip()
-                            partes_cb = v_info_cb.split(' | ')
-                            v_auto_cb = partes_cb[0].strip() if len(partes_cb) > 0 else v_info_cb
-                            v_ano_cb = partes_cb[1].strip() if len(partes_cb) > 1 else ""
-                            v_vin_cb = str(row.get(col_vin, '')).strip() if col_vin and col_vin in row else ""
-                            veh_hom_cb = " | ".join([p for p in [v_auto_cb, v_ano_cb, v_vin_cb] if p and p not in ['NAN', 'NONE']])
-
-                            cambios_a_guardar.setdefault(k, {})['crear_compra'] = True
-                            cambios_a_guardar[k]['compra_es_taller'] = True
-                            cambios_a_guardar[k]['compra_prov'] = f"TALLER: {taller_cb.upper()}"
-                            cambios_a_guardar[k]['compra_costo'] = str(costo_cb_num)
-                            cambios_a_guardar[k]['compra_taller'] = taller_cb
-                            cambios_a_guardar[k]['compra_vehiculo'] = veh_hom_cb
-                            cambios_a_guardar[k]['compra_estatus_pago'] = nuevo_est_pago
-
-        if 'df_editado_transito_op' in locals() and not df_editado_transito_op.empty:
-            for _, row in df_editado_transito_op.iterrows():
-                k = generar_llave(row.get(col_id, ''), row.get(col_desc, ''))
-                orig = originales.get(k, {'comentario': '', 'paqueteria': '', 'guia': '', 'estatus_db': ''})
-                
-                if row.get('Marcar Recibido') and cambios_a_guardar.get(k, {}).get('estatus') != "CANCELADO":
-                    cambios_a_guardar.setdefault(k, {})['estatus'] = "RECIBIDO"
-                    cambios_a_guardar[k]['fecha_recibido'] = fecha_hoy_sistema
-                    cambios_bd_compras.setdefault(k, {})['recibido'] = 'SI'
-                elif row.get('Marcar Entregado') and cambios_a_guardar.get(k, {}).get('estatus') != "CANCELADO":
-                    cambios_a_guardar.setdefault(k, {})['estatus'] = "ENTREGADO"
-                    cambios_a_guardar[k]['fecha_recibido'] = fecha_hoy_sistema
-                    if not orig.get('guia'):
-                        cambios_a_guardar[k]['estatus_envio'] = "Entregado (Ruta Local)"
-                    cambios_bd_compras.setdefault(k, {})['recibido'] = 'SI'
-                    
-                comentario_actual = str(row.get(col_comentarios, '')).strip()
-                paq_actual = str(row.get(col_paqueteria, '')).strip() if col_paqueteria else ''
-                guia_actual = str(row.get(col_guia, '')).strip() if col_guia else ''
-                
-                if comentario_actual != orig['comentario']: cambios_a_guardar.setdefault(k, {})['comentario'] = comentario_actual
-                if col_paqueteria and paq_actual != orig['paqueteria']: cambios_a_guardar.setdefault(k, {})['paqueteria'] = paq_actual
-                if col_guia and guia_actual != orig['guia']:
-                    cambios_a_guardar.setdefault(k, {})['guia'] = guia_actual
-                    if guia_actual not in ['', 'nan', 'None', 'NAN']:
-                        cambios_bd_compras.setdefault(k, {})['recibido'] = 'SI'
-
-        if not df_editado_fact.empty:
-            for _, row in df_editado_fact.iterrows():
-                k = generar_llave(row.get(col_id, ''), row.get(col_desc, ''))
-                if row.get('Facturado') and cambios_a_guardar.get(k, {}).get('estatus') != "CANCELADO": 
-                    cambios_a_guardar.setdefault(k, {})['estatus'] = "FACTURADO"
-                    cambios_a_guardar[k]['fecha_facturacion'] = fecha_hoy_sistema
-
-        if not df_editado_reemb.empty:
-            for _, row in df_editado_reemb.iterrows():
-                k = generar_llave(row.get(col_id, ''), row.get(col_desc, ''))
-                orig = originales.get(k, {'comentario': '', 'estatus_db': ''})
-                if row.get('Marcar Reembolsado'): 
-                    cambios_a_guardar.setdefault(k, {})['estatus'] = "REEMBOLSADO"
-                comentario_actual = str(row.get(col_comentarios, '')).strip()
-                if comentario_actual != orig['comentario']: cambios_a_guardar.setdefault(k, {})['comentario'] = comentario_actual
-
-        if not df_editado.empty:
-            c_id_real = buscar_columna(df_editado, ["PEDIDO / SINIESTRO", "SINIESTRO"], ["SINIESTRO"])
-            c_desc_real = buscar_columna(df_editado, ["DESCRIPCIÓN", "DESCRIPCION"], ["DESCRIPCI", "REFACCI"])
-            
-            if c_id_real and c_desc_real:
-                for _, row in df_editado.iterrows():
-                    k = generar_llave(row.get(c_id_real, ''), row.get(c_desc_real, ''))
-                    orig = originales.get(k, {'comentario': '', 'paqueteria': '', 'guia': '', 'estatus_db': '', 'remision_bool': False, 'vencimiento_db': '', 'asignacion_db': ''})
-                    
-                    if row.get('Cancelar') and 'estatus' not in cambios_a_guardar.get(k, {}): 
-                        cambios_a_guardar.setdefault(k, {})['estatus'] = "CANCELADO"
-                    elif row.get('Pago_Danos') and 'estatus' not in cambios_a_guardar.get(k, {}): 
-                        cambios_a_guardar.setdefault(k, {})['estatus'] = "PAGO A TALLER"
-                    elif row.get('Recibido') and 'estatus' not in cambios_a_guardar.get(k, {}): 
-                        cambios_a_guardar.setdefault(k, {})['estatus'] = "RECIBIDO"
-                        cambios_a_guardar[k]['fecha_recibido'] = fecha_hoy_sistema
-                    elif row.get('Entregado') and 'estatus' not in cambios_a_guardar.get(k, {}): 
-                        cambios_a_guardar.setdefault(k, {})['estatus'] = "ENTREGADO"
-
                     comentario_actual = str(row.get(col_comentarios, '')).strip()
-                    tiene_tag_pe = "[PEND. ENVÍO]" in comentario_actual.upper() or "[PEND. ENVIO]" in comentario_actual.upper()
-                    if row.get('Pend_Envio') and not tiene_tag_pe:
-                        comentario_actual = f"[PEND. ENVÍO] {comentario_actual}".strip()
-                    elif not row.get('Pend_Envio') and tiene_tag_pe:
-                        comentario_actual = re.sub(r'\[PEND\.\s*ENV[ÍI]O\]\s*', '', comentario_actual, flags=re.IGNORECASE).strip()
-
                     paq_actual = str(row.get(col_paqueteria, '')).strip()
                     guia_actual = str(row.get(col_guia, '')).strip()
-                    venc_actual = str(row.get(col_vencimiento, '')).strip()
-                    asig_actual = str(row.get(col_asignacion, '')).strip()
+                    guia_retorno_nueva = str(row.get('Guia_Retorno', '')).strip()
+                    en_retorno_chk = bool(row.get('En_Retorno', False))
+                    dev_recibida_chk = bool(row.get('Devolucion_Recibida', False))
+                
+                    if dev_recibida_chk:
+                        cambios_a_guardar.setdefault(k, {})['estatus'] = 'CANCELADO' 
+                        cambios_a_guardar[k]['estatus_envio'] = 'Devolución Recibida'
+                    else:
+                        if comentario_actual != orig['comentario']: cambios_a_guardar.setdefault(k, {})['comentario'] = comentario_actual
+                        if paq_actual != orig['paqueteria']: cambios_a_guardar.setdefault(k, {})['paqueteria'] = paq_actual
+                        if guia_actual != orig['guia']: cambios_a_guardar.setdefault(k, {})['guia'] = guia_actual
+                    
+                        if guia_retorno_nueva != orig['guia_retorno'] and guia_retorno_nueva not in ['', 'nan', 'None', 'NAN']:
+                            cambios_a_guardar.setdefault(k, {})['guia_retorno'] = guia_retorno_nueva
+                            cambios_a_guardar[k]['estatus'] = 'EN TRANSITO (RECOLECCIÓN)'
+                            cambios_a_guardar[k]['estatus_envio'] = 'Recolección en Tránsito'
+                            cambios_a_guardar[k]['fecha_envio'] = fecha_hoy_sistema
+                        elif en_retorno_chk and orig['estatus_db'] != 'EN TRANSITO (RECOLECCIÓN)':
+                            cambios_a_guardar.setdefault(k, {})['estatus'] = 'EN TRANSITO (RECOLECCIÓN)'
+                            cambios_a_guardar[k]['estatus_envio'] = 'Recolección en Tránsito'
+            # --- FIN DEL BLOQUE A REEMPLAZAR 1 ---
 
+            if not df_editado_cobro.empty:
+                for _, row in df_editado_cobro.iterrows():
+                    k = generar_llave(row.get(col_id, ''), row.get(col_desc, ''))
+                    orig = originales.get(k, {'comentario': '', 'estatus_db': ''})
+                    if row.get('Marcar Recibido') and cambios_a_guardar.get(k, {}).get('estatus') != "CANCELADO": 
+                        cambios_a_guardar.setdefault(k, {})['estatus'] = "RECIBIDO"
+                        cambios_a_guardar[k]['fecha_recibido'] = fecha_hoy_sistema
+                    comentario_actual = str(row.get(col_comentarios, '')).strip()
                     if comentario_actual != orig['comentario']: cambios_a_guardar.setdefault(k, {})['comentario'] = comentario_actual
-                    if paq_actual != orig['paqueteria']: cambios_a_guardar.setdefault(k, {})['paqueteria'] = paq_actual
-                    if guia_actual != orig['guia']:
+
+                    # Control de Costo y Estatus Pago desde Panel Operativo -> Por Recibir
+                    if 'Pago_Liquidado' in df_editado_cobro.columns or 'Costo Compra' in df_editado_cobro.columns:
+                        prev_cp = compras_previas_map.get(k)
+                        try:
+                            costo_cb_num = round(float(str(row.get('Costo Compra', '0')).replace('$', '').replace(',', '').strip() or 0.0), 2)
+                        except Exception:
+                            costo_cb_num = 0.0
+                        pagado_cb = bool(row.get('Pago_Liquidado', False))
+                        nuevo_est_pago = "Pagado" if pagado_cb else "Pendiente"
+
+                        if prev_cp is not None:
+                            hubo_cambio_pago = (nuevo_est_pago.upper() != prev_cp.get('estatus_pago', ''))
+                            hubo_cambio_costo = (costo_cb_num != prev_cp.get('costo', 0.0))
+                            if hubo_cambio_pago or hubo_cambio_costo:
+                                cambios_bd_compras.setdefault(k, {})
+                                if hubo_cambio_costo:
+                                    cambios_bd_compras[k]['costo'] = str(costo_cb_num)
+                                if hubo_cambio_pago:
+                                    cambios_bd_compras[k]['estatus_pago'] = nuevo_est_pago
+                        else:
+                            if costo_cb_num > 0 or pagado_cb:
+                                taller_cb = str(row.get(col_taller, '')).strip()
+                                v_info_cb = str(row.get('Vehiculo_Info', '')).strip()
+                                partes_cb = v_info_cb.split(' | ')
+                                v_auto_cb = partes_cb[0].strip() if len(partes_cb) > 0 else v_info_cb
+                                v_ano_cb = partes_cb[1].strip() if len(partes_cb) > 1 else ""
+                                v_vin_cb = str(row.get(col_vin, '')).strip() if col_vin and col_vin in row else ""
+                                veh_hom_cb = " | ".join([p for p in [v_auto_cb, v_ano_cb, v_vin_cb] if p and p not in ['NAN', 'NONE']])
+
+                                cambios_a_guardar.setdefault(k, {})['crear_compra'] = True
+                                cambios_a_guardar[k]['compra_es_taller'] = True
+                                cambios_a_guardar[k]['compra_prov'] = f"TALLER: {taller_cb.upper()}"
+                                cambios_a_guardar[k]['compra_costo'] = str(costo_cb_num)
+                                cambios_a_guardar[k]['compra_taller'] = taller_cb
+                                cambios_a_guardar[k]['compra_vehiculo'] = veh_hom_cb
+                                cambios_a_guardar[k]['compra_estatus_pago'] = nuevo_est_pago
+
+            if 'df_editado_transito_op' in locals() and not df_editado_transito_op.empty:
+                for _, row in df_editado_transito_op.iterrows():
+                    k = generar_llave(row.get(col_id, ''), row.get(col_desc, ''))
+                    orig = originales.get(k, {'comentario': '', 'paqueteria': '', 'guia': '', 'estatus_db': ''})
+                
+                    if row.get('Marcar Recibido') and cambios_a_guardar.get(k, {}).get('estatus') != "CANCELADO":
+                        cambios_a_guardar.setdefault(k, {})['estatus'] = "RECIBIDO"
+                        cambios_a_guardar[k]['fecha_recibido'] = fecha_hoy_sistema
+                        cambios_bd_compras.setdefault(k, {})['recibido'] = 'SI'
+                    elif row.get('Marcar Entregado') and cambios_a_guardar.get(k, {}).get('estatus') != "CANCELADO":
+                        cambios_a_guardar.setdefault(k, {})['estatus'] = "ENTREGADO"
+                        cambios_a_guardar[k]['fecha_recibido'] = fecha_hoy_sistema
+                        if not orig.get('guia'):
+                            cambios_a_guardar[k]['estatus_envio'] = "Entregado (Ruta Local)"
+                        cambios_bd_compras.setdefault(k, {})['recibido'] = 'SI'
+                    
+                    comentario_actual = str(row.get(col_comentarios, '')).strip()
+                    paq_actual = str(row.get(col_paqueteria, '')).strip() if col_paqueteria else ''
+                    guia_actual = str(row.get(col_guia, '')).strip() if col_guia else ''
+                
+                    if comentario_actual != orig['comentario']: cambios_a_guardar.setdefault(k, {})['comentario'] = comentario_actual
+                    if col_paqueteria and paq_actual != orig['paqueteria']: cambios_a_guardar.setdefault(k, {})['paqueteria'] = paq_actual
+                    if col_guia and guia_actual != orig['guia']:
                         cambios_a_guardar.setdefault(k, {})['guia'] = guia_actual
                         if guia_actual not in ['', 'nan', 'None', 'NAN']:
                             cambios_bd_compras.setdefault(k, {})['recibido'] = 'SI'
-                            if 'estatus' not in cambios_a_guardar.get(k, {}) and orig['estatus_db'] in ['EN PROCESAMIENTO', 'POR CONFIRMAR', 'PEND. ENVÍO', 'PEND. ENVIO', '']:
-                                cambios_a_guardar[k]['estatus'] = 'EN TRANSITO'
-                                cambios_a_guardar[k]['fecha_envio'] = fecha_hoy_sistema
-                    if venc_actual and venc_actual != orig['vencimiento_db'] and 'vencimiento' not in cambios_a_guardar.get(k, {}): cambios_a_guardar.setdefault(k, {})['vencimiento'] = venc_actual
-                    if asig_actual and asig_actual != orig['asignacion_db']: cambios_a_guardar.setdefault(k, {})['asignacion'] = asig_actual
-                    
-                    prov_asignado = str(row.get('Proveedor', '')).strip()
-                    es_pago_taller_asig = bool(row.get('Pago_Danos')) or cambios_a_guardar.get(k, {}).get('estatus') == "PAGO A TALLER"
-                    try:
-                        costo_asig_num = round(float(str(row.get('Costo Compra', '0')).replace('$', '').replace(',', '').strip() or 0.0), 2)
-                    except Exception:
-                        costo_asig_num = 0.0
-                    prev_cp = compras_previas_map.get(k, {'prov': '', 'costo': 0.0})
-                    cambio_compra_real = (prov_asignado != prev_cp['prov']) or (costo_asig_num != prev_cp['costo']) or es_pago_taller_asig
 
-                    if (prov_asignado != '' or es_pago_taller_asig) and cambio_compra_real and cambios_a_guardar.get(k, {}).get('estatus', orig['estatus_db']) != "CANCELADO":
-                        taller_asig_c = str(row.get(col_taller, '')).strip()
-                        prov_final_asig = prov_asignado if prov_asignado not in ['', 'None', 'nan'] else f"TALLER: {taller_asig_c.upper()}"
-                        cambios_a_guardar.setdefault(k, {})['crear_compra'] = True
-                        cambios_a_guardar[k]['compra_prov'] = prov_final_asig
-                        cambios_a_guardar[k]['compra_costo'] = str(row.get('Costo Compra', '0')).strip()
-                        cambios_a_guardar[k]['compra_taller'] = taller_asig_c
-                        if es_pago_taller_asig and prov_asignado in ['', 'None', 'nan']:
-                            cambios_a_guardar[k]['compra_es_taller'] = True
-                            cambios_a_guardar[k]['compra_estatus_pago'] = 'Pendiente'
-                        
-                        v_info = str(row.get('Vehiculo_Info', '')).strip()
-                        partes = v_info.split(' | ')
-                        v_auto = partes[0].strip() if len(partes) > 0 else v_info
-                        v_ano = partes[1].strip() if len(partes) > 1 else ""
-                        v_vin = str(row.get(col_vin, '')).strip() if col_vin in row else ""
-                        partes_limpias = [v_auto, v_ano, v_vin]
-                        vehiculo_homologado = " | ".join([p for p in partes_limpias if p and p not in ['NAN', 'NONE']])
-                        
-                        cambios_a_guardar[k]['compra_vehiculo'] = vehiculo_homologado
+            if not df_editado_fact.empty:
+                for _, row in df_editado_fact.iterrows():
+                    k = generar_llave(row.get(col_id, ''), row.get(col_desc, ''))
+                    if row.get('Facturado') and cambios_a_guardar.get(k, {}).get('estatus') != "CANCELADO": 
+                        cambios_a_guardar.setdefault(k, {})['estatus'] = "FACTURADO"
+                        cambios_a_guardar[k]['fecha_facturacion'] = fecha_hoy_sistema
 
-        if vista_actual == "🛒 Compras":
-            df_cap_temp = st.session_state.get('df_cap_edit_temp', pd.DataFrame())
-            if not df_cap_temp.empty:
-                for _, r_cap in df_cap_temp.iterrows():
-                    k_cap = generar_llave(r_cap.get('Siniestro', ''), r_cap.get('Pieza', ''))
-                    orig_cap = originales.get(k_cap, {'comentario': ''})
+            if not df_editado_reemb.empty:
+                for _, row in df_editado_reemb.iterrows():
+                    k = generar_llave(row.get(col_id, ''), row.get(col_desc, ''))
+                    orig = originales.get(k, {'comentario': '', 'estatus_db': ''})
+                    if row.get('Marcar Reembolsado'): 
+                        cambios_a_guardar.setdefault(k, {})['estatus'] = "REEMBOLSADO"
+                    comentario_actual = str(row.get(col_comentarios, '')).strip()
+                    if comentario_actual != orig['comentario']: cambios_a_guardar.setdefault(k, {})['comentario'] = comentario_actual
+
+            if not df_editado.empty:
+                c_id_real = buscar_columna(df_editado, ["PEDIDO / SINIESTRO", "SINIESTRO"], ["SINIESTRO"])
+                c_desc_real = buscar_columna(df_editado, ["DESCRIPCIÓN", "DESCRIPCION"], ["DESCRIPCI", "REFACCI"])
+            
+                if c_id_real and c_desc_real:
+                    for _, row in df_editado.iterrows():
+                        k = generar_llave(row.get(c_id_real, ''), row.get(c_desc_real, ''))
+                        orig = originales.get(k, {'comentario': '', 'paqueteria': '', 'guia': '', 'estatus_db': '', 'remision_bool': False, 'vencimiento_db': '', 'asignacion_db': ''})
                     
-                    obs_cap = str(r_cap.get('Observaciones', '')).strip()
-                    if obs_cap not in ['nan', 'None'] and obs_cap != orig_cap.get('comentario', ''):
-                        cambios_a_guardar.setdefault(k_cap, {})['comentario'] = obs_cap
+                        if row.get('Cancelar') and 'estatus' not in cambios_a_guardar.get(k, {}): 
+                            cambios_a_guardar.setdefault(k, {})['estatus'] = "CANCELADO"
+                        elif row.get('Pago_Danos') and 'estatus' not in cambios_a_guardar.get(k, {}): 
+                            cambios_a_guardar.setdefault(k, {})['estatus'] = "PAGO A TALLER"
+                        elif row.get('Recibido') and 'estatus' not in cambios_a_guardar.get(k, {}): 
+                            cambios_a_guardar.setdefault(k, {})['estatus'] = "RECIBIDO"
+                            cambios_a_guardar[k]['fecha_recibido'] = fecha_hoy_sistema
+                        elif row.get('Entregado') and 'estatus' not in cambios_a_guardar.get(k, {}): 
+                            cambios_a_guardar.setdefault(k, {})['estatus'] = "ENTREGADO"
+
+                        comentario_actual = str(row.get(col_comentarios, '')).strip()
+                        tiene_tag_pe = "[PEND. ENVÍO]" in comentario_actual.upper() or "[PEND. ENVIO]" in comentario_actual.upper()
+                        if row.get('Pend_Envio') and not tiene_tag_pe:
+                            comentario_actual = f"[PEND. ENVÍO] {comentario_actual}".strip()
+                        elif not row.get('Pend_Envio') and tiene_tag_pe:
+                            comentario_actual = re.sub(r'\[PEND\.\s*ENV[ÍI]O\]\s*', '', comentario_actual, flags=re.IGNORECASE).strip()
+
+                        paq_actual = str(row.get(col_paqueteria, '')).strip()
+                        guia_actual = str(row.get(col_guia, '')).strip()
+                        venc_actual = str(row.get(col_vencimiento, '')).strip()
+                        asig_actual = str(row.get(col_asignacion, '')).strip()
+
+                        if comentario_actual != orig['comentario']: cambios_a_guardar.setdefault(k, {})['comentario'] = comentario_actual
+                        if paq_actual != orig['paqueteria']: cambios_a_guardar.setdefault(k, {})['paqueteria'] = paq_actual
+                        if guia_actual != orig['guia']:
+                            cambios_a_guardar.setdefault(k, {})['guia'] = guia_actual
+                            if guia_actual not in ['', 'nan', 'None', 'NAN']:
+                                cambios_bd_compras.setdefault(k, {})['recibido'] = 'SI'
+                                if 'estatus' not in cambios_a_guardar.get(k, {}) and orig['estatus_db'] in ['EN PROCESAMIENTO', 'POR CONFIRMAR', 'PEND. ENVÍO', 'PEND. ENVIO', '']:
+                                    cambios_a_guardar[k]['estatus'] = 'EN TRANSITO'
+                                    cambios_a_guardar[k]['fecha_envio'] = fecha_hoy_sistema
+                        if venc_actual and venc_actual != orig['vencimiento_db'] and 'vencimiento' not in cambios_a_guardar.get(k, {}): cambios_a_guardar.setdefault(k, {})['vencimiento'] = venc_actual
+                        if asig_actual and asig_actual != orig['asignacion_db']: cambios_a_guardar.setdefault(k, {})['asignacion'] = asig_actual
+                    
+                        prov_asignado = str(row.get('Proveedor', '')).strip()
+                        es_pago_taller_asig = bool(row.get('Pago_Danos')) or cambios_a_guardar.get(k, {}).get('estatus') == "PAGO A TALLER"
+                        try:
+                            costo_asig_num = round(float(str(row.get('Costo Compra', '0')).replace('$', '').replace(',', '').strip() or 0.0), 2)
+                        except Exception:
+                            costo_asig_num = 0.0
+                        prev_cp = compras_previas_map.get(k, {'prov': '', 'costo': 0.0})
+                        cambio_compra_real = (prov_asignado != prev_cp['prov']) or (costo_asig_num != prev_cp['costo']) or es_pago_taller_asig
+
+                        if (prov_asignado != '' or es_pago_taller_asig) and cambio_compra_real and cambios_a_guardar.get(k, {}).get('estatus', orig['estatus_db']) != "CANCELADO":
+                            taller_asig_c = str(row.get(col_taller, '')).strip()
+                            prov_final_asig = prov_asignado if prov_asignado not in ['', 'None', 'nan'] else f"TALLER: {taller_asig_c.upper()}"
+                            cambios_a_guardar.setdefault(k, {})['crear_compra'] = True
+                            cambios_a_guardar[k]['compra_prov'] = prov_final_asig
+                            cambios_a_guardar[k]['compra_costo'] = str(row.get('Costo Compra', '0')).strip()
+                            cambios_a_guardar[k]['compra_taller'] = taller_asig_c
+                            if es_pago_taller_asig and prov_asignado in ['', 'None', 'nan']:
+                                cambios_a_guardar[k]['compra_es_taller'] = True
+                                cambios_a_guardar[k]['compra_estatus_pago'] = 'Pendiente'
                         
-                    if r_cap.get('Cancelar') == True:
-                        cambios_a_guardar.setdefault(k_cap, {})['estatus'] = "CANCELADO"
-                    else:
-                        prov_cap = str(r_cap.get('Proveedor', '')).strip().upper()
-                        if prov_cap not in ['', 'NONE', 'NAN']:
-                            costo_val = r_cap.get('Costo Compra', 0.0)
-                            costo_str = str(round(float(costo_val), 2)) if pd.notna(costo_val) else '0'
-                            partes_v = [str(r_cap.get('Auto', '')).strip(), str(r_cap.get('Año', '')).strip(), str(r_cap.get('VIN / Serie', '')).strip()]
-                            veh_hom = " | ".join([p for p in partes_v if p and p not in ['NAN', 'NONE']])
+                            v_info = str(row.get('Vehiculo_Info', '')).strip()
+                            partes = v_info.split(' | ')
+                            v_auto = partes[0].strip() if len(partes) > 0 else v_info
+                            v_ano = partes[1].strip() if len(partes) > 1 else ""
+                            v_vin = str(row.get(col_vin, '')).strip() if col_vin in row else ""
+                            partes_limpias = [v_auto, v_ano, v_vin]
+                            vehiculo_homologado = " | ".join([p for p in partes_limpias if p and p not in ['NAN', 'NONE']])
+                        
+                            cambios_a_guardar[k]['compra_vehiculo'] = vehiculo_homologado
+
+            if vista_actual == "🛒 Compras":
+                df_cap_temp = st.session_state.get('df_cap_edit_temp', pd.DataFrame())
+                if not df_cap_temp.empty:
+                    for _, r_cap in df_cap_temp.iterrows():
+                        k_cap = generar_llave(r_cap.get('Siniestro', ''), r_cap.get('Pieza', ''))
+                        orig_cap = originales.get(k_cap, {'comentario': ''})
+                    
+                        obs_cap = str(r_cap.get('Observaciones', '')).strip()
+                        if obs_cap not in ['nan', 'None'] and obs_cap != orig_cap.get('comentario', ''):
+                            cambios_a_guardar.setdefault(k_cap, {})['comentario'] = obs_cap
+                        
+                        if r_cap.get('Cancelar') == True:
+                            cambios_a_guardar.setdefault(k_cap, {})['estatus'] = "CANCELADO"
+                        else:
+                            prov_cap = str(r_cap.get('Proveedor', '')).strip().upper()
+                            if prov_cap not in ['', 'NONE', 'NAN']:
+                                costo_val = r_cap.get('Costo Compra', 0.0)
+                                costo_str = str(round(float(costo_val), 2)) if pd.notna(costo_val) else '0'
+                                partes_v = [str(r_cap.get('Auto', '')).strip(), str(r_cap.get('Año', '')).strip(), str(r_cap.get('VIN / Serie', '')).strip()]
+                                veh_hom = " | ".join([p for p in partes_v if p and p not in ['NAN', 'NONE']])
                             
-                            cambios_a_guardar.setdefault(k_cap, {})['crear_compra'] = True
-                            cambios_a_guardar[k_cap]['compra_prov'] = prov_cap
-                            cambios_a_guardar[k_cap]['compra_costo'] = costo_str
-                            cambios_a_guardar[k_cap]['compra_taller'] = str(r_cap.get('Taller', '')).strip()
-                            cambios_a_guardar[k_cap]['compra_vehiculo'] = veh_hom
+                                cambios_a_guardar.setdefault(k_cap, {})['crear_compra'] = True
+                                cambios_a_guardar[k_cap]['compra_prov'] = prov_cap
+                                cambios_a_guardar[k_cap]['compra_costo'] = costo_str
+                                cambios_a_guardar[k_cap]['compra_taller'] = str(r_cap.get('Taller', '')).strip()
+                                cambios_a_guardar[k_cap]['compra_vehiculo'] = veh_hom
 
-            df_editado_compras = st.session_state.get('df_editado_compras_temp', pd.DataFrame())
-            filas_mod_comp = [
-                int(i) for i in st.session_state.get("ed_compras_main", {}).get("edited_rows", {}).keys()
-                if str(i).isdigit() and int(i) < len(df_editado_compras)
-            ]
-            df_editado_compras_mod = df_editado_compras.iloc[filas_mod_comp] if (not df_editado_compras.empty and filas_mod_comp) else pd.DataFrame()
+                df_editado_compras = st.session_state.get('df_editado_compras_temp', pd.DataFrame())
+                filas_mod_comp = [
+                    int(i) for i in st.session_state.get("ed_compras_main", {}).get("edited_rows", {}).keys()
+                    if str(i).isdigit() and int(i) < len(df_editado_compras)
+                ]
+                df_editado_compras_mod = df_editado_compras.iloc[filas_mod_comp] if (not df_editado_compras.empty and filas_mod_comp) else pd.DataFrame()
 
-            if not df_editado_compras_mod.empty:
-                for _, row in df_editado_compras_mod.iterrows():
-                    k = generar_llave(row.get('Siniestro', ''), row.get('Descripción Pieza', ''))
-                    orig = originales.get(k, {'comentario': ''})
-                    obs_comp = str(row.get('Observaciones', '')).strip()
-                    if obs_comp not in ['nan', 'None'] and obs_comp != orig.get('comentario', ''):
-                        cambios_a_guardar.setdefault(k, {})['comentario'] = obs_comp
+                if not df_editado_compras_mod.empty:
+                    for _, row in df_editado_compras_mod.iterrows():
+                        k = generar_llave(row.get('Siniestro', ''), row.get('Descripción Pieza', ''))
+                        orig = originales.get(k, {'comentario': ''})
+                        obs_comp = str(row.get('Observaciones', '')).strip()
+                        if obs_comp not in ['nan', 'None'] and obs_comp != orig.get('comentario', ''):
+                            cambios_a_guardar.setdefault(k, {})['comentario'] = obs_comp
 
-                    cambios_bd_compras.setdefault(k, {})
-                    if row.get('Cancelar Compra'):
-                        cambios_bd_compras[k]['cancelar_compra'] = True
-                        cambios_a_guardar.setdefault(k, {})['estatus'] = "POR CONFIRMAR"
-                    else:
-                        cambios_bd_compras[k]['costo'] = str(row.get('Costo Compra', '')).replace('$', '').strip()
-                        cambios_bd_compras[k]['tiempo'] = row.get('Tiempo Entrega (Días)', '')
-                        cambios_bd_compras[k]['cond_pago'] = row.get('Condición Pago', '')
-                        cambios_bd_compras[k]['dias_credito'] = row.get('Días Crédito', '')
-                        cambios_bd_compras[k]['estatus_pago'] = row.get('Estatus Pago', '')
-                        cambios_bd_compras[k]['prov'] = row.get('Proveedor', '')
-                        cambios_bd_compras[k]['recibido'] = 'SI' if row.get('Recibido') else 'NO'
-                        if row.get('Recibido'): cambios_a_guardar.setdefault(k, {})['estatus'] = "EN PROCESAMIENTO"
+                        cambios_bd_compras.setdefault(k, {})
+                        if row.get('Cancelar Compra'):
+                            cambios_bd_compras[k]['cancelar_compra'] = True
+                            cambios_a_guardar.setdefault(k, {})['estatus'] = "POR CONFIRMAR"
+                        else:
+                            cambios_bd_compras[k]['costo'] = str(row.get('Costo Compra', '')).replace('$', '').strip()
+                            cambios_bd_compras[k]['tiempo'] = row.get('Tiempo Entrega (Días)', '')
+                            cambios_bd_compras[k]['cond_pago'] = row.get('Condición Pago', '')
+                            cambios_bd_compras[k]['dias_credito'] = row.get('Días Crédito', '')
+                            cambios_bd_compras[k]['estatus_pago'] = row.get('Estatus Pago', '')
+                            cambios_bd_compras[k]['prov'] = row.get('Proveedor', '')
+                            cambios_bd_compras[k]['recibido'] = 'SI' if row.get('Recibido') else 'NO'
+                            if row.get('Recibido'): cambios_a_guardar.setdefault(k, {})['estatus'] = "EN PROCESAMIENTO"
 
-    # --- POP-UP INTERCEPTOR DE CAMBIOS SIN GUARDAR AL CAMBIAR DE PESTAÑA ---
-    vista_previa_ux = st.session_state.get('_vista_ux_anterior', vista_actual)
-    cambio_de_pestana = (vista_actual != vista_previa_ux)
-    st.session_state['_vista_ux_anterior'] = vista_actual
+        # --- POP-UP INTERCEPTOR DE CAMBIOS SIN GUARDAR AL CAMBIAR DE PESTAÑA ---
+        vista_previa_ux = st.session_state.get('_vista_ux_anterior', vista_actual)
+        cambio_de_pestana = (vista_actual != vista_previa_ux)
+        st.session_state['_vista_ux_anterior'] = vista_actual
 
-    ejecutar_guardado_popup = st.session_state.pop('_ux_confirmar_guardado', False)
-    if ejecutar_guardado_popup:
-        cambios_a_guardar = st.session_state.pop('_ux_pend_uni', {})
-        cambios_bd_compras = st.session_state.pop('_ux_pend_comp', {})
-        st.session_state.pop('_ux_mostrar_popup', None)
-        st.session_state.pop('_ux_vista_origen', None)
-    elif btn_guardar or trigger_rem:
-        st.session_state.pop('_ux_pend_uni', None)
-        st.session_state.pop('_ux_pend_comp', None)
-        st.session_state.pop('_ux_mostrar_popup', None)
-        st.session_state.pop('_ux_vista_origen', None)
-    else:
-        if not cambio_de_pestana:
-            if cambios_a_guardar or cambios_bd_compras:
-                st.session_state['_ux_pend_uni'] = cambios_a_guardar
-                st.session_state['_ux_pend_comp'] = cambios_bd_compras
-                st.session_state['_ux_vista_origen'] = vista_actual
-            elif st.session_state.get('_ux_vista_origen') == vista_actual and not st.session_state.get('_ux_mostrar_popup'):
-                st.session_state.pop('_ux_pend_uni', None)
-                st.session_state.pop('_ux_pend_comp', None)
-                st.session_state.pop('_ux_vista_origen', None)
-        else:
-            if st.session_state.get('_ux_pend_uni') or st.session_state.get('_ux_pend_comp'):
-                st.session_state['_ux_mostrar_popup'] = True
-
-    @st.dialog("⚠️ Cambios pendientes por guardar")
-    def abrir_popup_cambios_sin_guardar():
-        pend_u = st.session_state.get('_ux_pend_uni', {})
-        pend_c = st.session_state.get('_ux_pend_comp', {})
-        vista_orig_txt = st.session_state.get('_ux_vista_origen', 'la pestaña anterior')
-        llaves_mod = list(set(list(pend_u.keys()) + list(pend_c.keys())))
-
-        st.warning(f"Realizaste modificaciones en **{len(llaves_mod)} partida(s)** dentro de **{vista_orig_txt}** y cambiaste de pestaña sin guardar.")
-        with st.container(border=True):
-            st.caption("📋 **Partidas con cambios pendientes:**")
-            for k_s, k_d in llaves_mod[:8]:
-                st.markdown(f"- **`{k_s}`** — {k_d}")
-            if len(llaves_mod) > 8:
-                st.caption(f"... y {len(llaves_mod) - 8} partida(s) más.")
-
-        col_p_save, col_p_cancel = st.columns(2)
-        if col_p_save.button("💾 Guardar Cambios", type="primary", use_container_width=True, key="btn_pop_ux_save"):
-            st.session_state['_ux_confirmar_guardado'] = True
-            st.session_state['_ux_mostrar_popup'] = False
-            st.rerun()
-        if col_p_cancel.button("🚫 Descartar / Cancelar", use_container_width=True, key="btn_pop_ux_discard"):
+        ejecutar_guardado_popup = st.session_state.pop('_ux_confirmar_guardado', False)
+        if ejecutar_guardado_popup:
+            cambios_a_guardar = st.session_state.pop('_ux_pend_uni', {})
+            cambios_bd_compras = st.session_state.pop('_ux_pend_comp', {})
+            st.session_state.pop('_ux_mostrar_popup', None)
+            st.session_state.pop('_ux_vista_origen', None)
+        elif btn_guardar or trigger_rem:
             st.session_state.pop('_ux_pend_uni', None)
             st.session_state.pop('_ux_pend_comp', None)
             st.session_state.pop('_ux_mostrar_popup', None)
             st.session_state.pop('_ux_vista_origen', None)
-            st.toast("🗑️ Cambios no guardados descartados.", icon="🗑️")
-            st.rerun()
+        else:
+            if not cambio_de_pestana:
+                if cambios_a_guardar or cambios_bd_compras:
+                    st.session_state['_ux_pend_uni'] = cambios_a_guardar
+                    st.session_state['_ux_pend_comp'] = cambios_bd_compras
+                    st.session_state['_ux_vista_origen'] = vista_actual
+                elif st.session_state.get('_ux_vista_origen') == vista_actual and not st.session_state.get('_ux_mostrar_popup'):
+                    st.session_state.pop('_ux_pend_uni', None)
+                    st.session_state.pop('_ux_pend_comp', None)
+                    st.session_state.pop('_ux_vista_origen', None)
+            else:
+                if st.session_state.get('_ux_pend_uni') or st.session_state.get('_ux_pend_comp'):
+                    st.session_state['_ux_mostrar_popup'] = True
 
-    if st.session_state.get('_ux_mostrar_popup') and (st.session_state.get('_ux_pend_uni') or st.session_state.get('_ux_pend_comp')):
-        abrir_popup_cambios_sin_guardar()
+        @st.dialog("⚠️ Cambios pendientes por guardar")
+        def abrir_popup_cambios_sin_guardar():
+            pend_u = st.session_state.get('_ux_pend_uni', {})
+            pend_c = st.session_state.get('_ux_pend_comp', {})
+            vista_orig_txt = st.session_state.get('_ux_vista_origen', 'la pestaña anterior')
+            llaves_mod = list(set(list(pend_u.keys()) + list(pend_c.keys())))
 
-    if (cambios_a_guardar or cambios_bd_compras) and (btn_guardar or trigger_rem or ejecutar_guardado_popup):
-        with espacio_spinner:
-            with st.spinner("Sincronizando con BD_UNIFICADA y BD_HISTORICO..."):
-                try:
-                    doc = init_connection()
+            st.warning(f"Realizaste modificaciones en **{len(llaves_mod)} partida(s)** dentro de **{vista_orig_txt}** y cambiaste de pestaña sin guardar.")
+            with st.container(border=True):
+                st.caption("📋 **Partidas con cambios pendientes:**")
+                for k_s, k_d in llaves_mod[:8]:
+                    st.markdown(f"- **`{k_s}`** — {k_d}")
+                if len(llaves_mod) > 8:
+                    st.caption(f"... y {len(llaves_mod) - 8} partida(s) más.")
+
+            col_p_save, col_p_cancel = st.columns(2)
+            if col_p_save.button("💾 Guardar Cambios", type="primary", use_container_width=True, key="btn_pop_ux_save"):
+                st.session_state['_ux_confirmar_guardado'] = True
+                st.session_state['_ux_mostrar_popup'] = False
+                st.rerun()
+            if col_p_cancel.button("🚫 Descartar / Cancelar", use_container_width=True, key="btn_pop_ux_discard"):
+                st.session_state.pop('_ux_pend_uni', None)
+                st.session_state.pop('_ux_pend_comp', None)
+                st.session_state.pop('_ux_mostrar_popup', None)
+                st.session_state.pop('_ux_vista_origen', None)
+                st.toast("🗑️ Cambios no guardados descartados.", icon="🗑️")
+                st.rerun()
+
+        if st.session_state.get('_ux_mostrar_popup') and (st.session_state.get('_ux_pend_uni') or st.session_state.get('_ux_pend_comp')):
+            abrir_popup_cambios_sin_guardar()
+
+        if (cambios_a_guardar or cambios_bd_compras) and (btn_guardar or trigger_rem or ejecutar_guardado_popup):
+            with espacio_spinner:
+                with st.spinner("Sincronizando con BD_UNIFICADA y BD_HISTORICO..."):
+                    try:
+                        doc = init_connection()
                     
-                    if cambios_a_guardar:
-                        ws_uni = doc.worksheet("BD_UNIFICADA")
-                        datos_uni = ws_uni.get_all_values()
-                        headers_uni = [str(h).strip() for h in datos_uni[0]]
+                        if cambios_a_guardar:
+                            ws_uni = doc.worksheet("BD_UNIFICADA")
+                            datos_uni = ws_uni.get_all_values()
+                            headers_uni = [str(h).strip() for h in datos_uni[0]]
                         
-                        try:
-                            ws_hist = doc.worksheet("BD_HISTORICO")
-                            datos_hist = ws_hist.get_all_values()
-                            headers_hist = [str(h).strip() for h in datos_hist[0]] if datos_hist else []
-                        except:
-                            datos_hist = []; headers_hist = []
+                            try:
+                                ws_hist = doc.worksheet("BD_HISTORICO")
+                                datos_hist = ws_hist.get_all_values()
+                                headers_hist = [str(h).strip() for h in datos_hist[0]] if datos_hist else []
+                            except:
+                                datos_hist = []; headers_hist = []
 
-                        # --- INICIO DEL BLOQUE A REEMPLAZAR 2 ---
-                        def mapear_columnas(headers, datos_matriz=None):
-                            if not headers: return {}
+                            # --- INICIO DEL BLOQUE A REEMPLAZAR 2 ---
+                            def mapear_columnas(headers, datos_matriz=None):
+                                if not headers: return {}
                             
-                            def safe_idx(exactos, parciales, excluidos):
-                                col_name = buscar_columna(headers, exactos, parciales, excluidos)
-                                if col_name: return headers.index(col_name)
-                                if datos_matriz is not None and "RETORNO" in exactos[0]:
-                                    headers.append("GUIA RETORNO")
-                                    datos_matriz[0].append("GUIA RETORNO")
-                                    for fila in datos_matriz[1:]: fila.append("")
-                                    return len(headers) - 1
-                                return -1
+                                def safe_idx(exactos, parciales, excluidos):
+                                    col_name = buscar_columna(headers, exactos, parciales, excluidos)
+                                    if col_name: return headers.index(col_name)
+                                    if datos_matriz is not None and "RETORNO" in exactos[0]:
+                                        headers.append("GUIA RETORNO")
+                                        datos_matriz[0].append("GUIA RETORNO")
+                                        for fila in datos_matriz[1:]: fila.append("")
+                                        return len(headers) - 1
+                                    return -1
 
-                            return {
-                                'id': safe_idx(["PEDIDO / SINIESTRO", "SINIESTRO"], ["SINIESTRO"], []),
-                                'desc': safe_idx(["DESCRIPCIÓN", "DESCRIPCION"], ["DESCRIPCI", "REFACCI"], []),
-                                'estatus': safe_idx(["ESTATUS", "STATUS"], ["ESTATUS", "STATUS"], []),
-                                'est_env': safe_idx(["ESTATUS ENVIO", "ESTATUS ENVÍO", "RASTREO"], ["ESTATUS ENV", "RASTREO"], []),
-                                'rem': safe_idx(["REMISION", "REMISIÓN", "FOLIO REMISION"], ["REMISION", "REMISIÓN"], []),
-                                'usr_rem': safe_idx(["USUARIO REMISION", "USUARIO REMISIÓN"], ["USUARIO REM"], []),
-                                'coment': safe_idx(["COMENTARIOS", "COMENTARIO", "OBSERVACION"], ["COMENTARIO", "OBSERVACION"], []),
-                                'paq': safe_idx(["PAQUETERIA", "PAQUETERÍA"], ["PAQUETER"], []),
-                                'guia': safe_idx(["GUIA", "GUÍA", "NO. GUIA"], ["GUIA", "GUÍA"], ["RETORNO", "DEV"]),
-                                'guia_ret': safe_idx(["GUIA RETORNO", "GUÍA RETORNO", "GUIA DEVOLUCION", "GUÍA DEVOLUCIÓN"], ["GUIA RET", "GUIA DEV"], []),
-                                'venc': safe_idx(["VENCIMIENTO", "FECHA VENCIMIENTO", "PROMESA"], ["VENCIMIENTO", "PROMESA"], []),
-                                'asig': safe_idx(["ASIGNACION", "FECHA ASIGNACION"], ["ASIGNACI"], []),
-                                'confi': safe_idx(["CONFIRMACION", "FECHA CONFIRMACION"], ["FECHA CONFI"], []),
-                                'envio': safe_idx(["FECHA ENVIO", "FECHA ENVÍO"], ["FECHA ENV"], []),
-                                'recibido': safe_idx(["FECHA RECIBIDO"], ["FECHA REC"], []),
-                                'fact': safe_idx(["FECHA FACTURACION", "FECHA FACTURACIÓN"], ["FECHA FAC"], [])
-                            }
-                        # --- FIN DEL BLOQUE A REEMPLAZAR 2 ---
+                                return {
+                                    'id': safe_idx(["PEDIDO / SINIESTRO", "SINIESTRO"], ["SINIESTRO"], []),
+                                    'desc': safe_idx(["DESCRIPCIÓN", "DESCRIPCION"], ["DESCRIPCI", "REFACCI"], []),
+                                    'estatus': safe_idx(["ESTATUS", "STATUS"], ["ESTATUS", "STATUS"], []),
+                                    'est_env': safe_idx(["ESTATUS ENVIO", "ESTATUS ENVÍO", "RASTREO"], ["ESTATUS ENV", "RASTREO"], []),
+                                    'rem': safe_idx(["REMISION", "REMISIÓN", "FOLIO REMISION"], ["REMISION", "REMISIÓN"], []),
+                                    'usr_rem': safe_idx(["USUARIO REMISION", "USUARIO REMISIÓN"], ["USUARIO REM"], []),
+                                    'coment': safe_idx(["COMENTARIOS", "COMENTARIO", "OBSERVACION"], ["COMENTARIO", "OBSERVACION"], []),
+                                    'paq': safe_idx(["PAQUETERIA", "PAQUETERÍA"], ["PAQUETER"], []),
+                                    'guia': safe_idx(["GUIA", "GUÍA", "NO. GUIA"], ["GUIA", "GUÍA"], ["RETORNO", "DEV"]),
+                                    'guia_ret': safe_idx(["GUIA RETORNO", "GUÍA RETORNO", "GUIA DEVOLUCION", "GUÍA DEVOLUCIÓN"], ["GUIA RET", "GUIA DEV"], []),
+                                    'venc': safe_idx(["VENCIMIENTO", "FECHA VENCIMIENTO", "PROMESA"], ["VENCIMIENTO", "PROMESA"], []),
+                                    'asig': safe_idx(["ASIGNACION", "FECHA ASIGNACION"], ["ASIGNACI"], []),
+                                    'confi': safe_idx(["CONFIRMACION", "FECHA CONFIRMACION"], ["FECHA CONFI"], []),
+                                    'envio': safe_idx(["FECHA ENVIO", "FECHA ENVÍO"], ["FECHA ENV"], []),
+                                    'recibido': safe_idx(["FECHA RECIBIDO"], ["FECHA REC"], []),
+                                    'fact': safe_idx(["FECHA FACTURACION", "FECHA FACTURACIÓN"], ["FECHA FAC"], [])
+                                }
+                            # --- FIN DEL BLOQUE A REEMPLAZAR 2 ---
 
-                        mapa_uni = mapear_columnas(headers_uni, datos_uni)
-                        mapa_hist = mapear_columnas(headers_hist, datos_hist)
+                            mapa_uni = mapear_columnas(headers_uni, datos_uni)
+                            mapa_hist = mapear_columnas(headers_hist, datos_hist)
 
-                        max_folio_pmr = 0
-                        numeros = df_completo[col_rem_univ].astype(str).str.extract(r'(?i)PMR\s*-\s*0*(\d+)', expand=False) if col_rem_univ else pd.Series()
-                        if not numeros.empty: max_folio_pmr = int(pd.to_numeric(numeros, errors='coerce').max() if pd.notna(pd.to_numeric(numeros, errors='coerce').max()) else 0)
+                            max_folio_pmr = 0
+                            numeros = df_completo[col_rem_univ].astype(str).str.extract(r'(?i)PMR\s*-\s*0*(\d+)', expand=False) if col_rem_univ else pd.Series()
+                            if not numeros.empty: max_folio_pmr = int(pd.to_numeric(numeros, errors='coerce').max() if pd.notna(pd.to_numeric(numeros, errors='coerce').max()) else 0)
 
-                        folios_asignados_en_sesion = {}
-                        for k, v in cambios_a_guardar.items():
-                            if v.get('generar_nuevo_folio'):
-                                siniestro_id = k[0] 
-                                if siniestro_id not in folios_asignados_en_sesion:
-                                    max_folio_pmr += 1
-                                    folios_asignados_en_sesion[siniestro_id] = f"PMR - {max_folio_pmr:03d}"
-                                v['remision_num'] = folios_asignados_en_sesion[siniestro_id]
+                            folios_asignados_en_sesion = {}
+                            for k, v in cambios_a_guardar.items():
+                                if v.get('generar_nuevo_folio'):
+                                    siniestro_id = k[0] 
+                                    if siniestro_id not in folios_asignados_en_sesion:
+                                        max_folio_pmr += 1
+                                        folios_asignados_en_sesion[siniestro_id] = f"PMR - {max_folio_pmr:03d}"
+                                    v['remision_num'] = folios_asignados_en_sesion[siniestro_id]
 
-                        # --- INICIO DEL BLOQUE A REEMPLAZAR 3 ---
-                        def actualizar_datos_hoja(datos_hoja, mapa_hoja):
-                            if not datos_hoja or not mapa_hoja or mapa_hoja['id'] == -1 or mapa_hoja['desc'] == -1: return False
-                            cambio_realizado = False
-                            for i in range(1, len(datos_hoja)):
-                                k = generar_llave(datos_hoja[i][mapa_hoja['id']], datos_hoja[i][mapa_hoja['desc']])
-                                if k in cambios_a_guardar:
-                                    c = cambios_a_guardar[k]
-                                    cambio_realizado = True
-                                    if 'estatus' in c and mapa_hoja['estatus'] >= 0: datos_hoja[i][mapa_hoja['estatus']] = c['estatus']
-                                    if 'estatus_envio' in c and mapa_hoja.get('est_env', -1) >= 0: datos_hoja[i][mapa_hoja['est_env']] = c['estatus_envio']
-                                    if 'remision_num' in c and mapa_hoja['rem'] >= 0: datos_hoja[i][mapa_hoja['rem']] = c['remision_num']
-                                    if 'usuario_rem' in c and mapa_hoja['usr_rem'] >= 0: datos_hoja[i][mapa_hoja['usr_rem']] = c['usuario_rem']
-                                    if 'comentario' in c and mapa_hoja['coment'] >= 0: datos_hoja[i][mapa_hoja['coment']] = c['comentario']
-                                    if 'paqueteria' in c and mapa_hoja['paq'] >= 0: datos_hoja[i][mapa_hoja['paq']] = c['paqueteria']
-                                    if 'guia' in c and mapa_hoja['guia'] >= 0: datos_hoja[i][mapa_hoja['guia']] = c['guia']
-                                    if 'guia_retorno' in c and mapa_hoja.get('guia_ret', -1) >= 0: datos_hoja[i][mapa_hoja['guia_ret']] = c['guia_retorno'] # <-- ESCRITURA EN SHEETS AQUÍ
-                                    if 'vencimiento' in c and mapa_hoja['venc'] >= 0: datos_hoja[i][mapa_hoja['venc']] = c['vencimiento']
-                                    if 'asignacion' in c and mapa_hoja['asig'] >= 0: datos_hoja[i][mapa_hoja['asig']] = c['asignacion']
-                                    if 'fecha_confi' in c and mapa_hoja['confi'] >= 0: datos_hoja[i][mapa_hoja['confi']] = c['fecha_confi']
-                                    if 'fecha_envio' in c and mapa_hoja['envio'] >= 0: datos_hoja[i][mapa_hoja['envio']] = c['fecha_envio']
-                                    if 'fecha_recibido' in c and mapa_hoja['recibido'] >= 0: datos_hoja[i][mapa_hoja['recibido']] = c['fecha_recibido']
-                                    if 'fecha_facturacion' in c and mapa_hoja['fact'] >= 0: datos_hoja[i][mapa_hoja['fact']] = c['fecha_facturacion']
-                            return cambio_realizado
-# --- FIN DEL BLOQUE A REEMPLAZAR 3 ---
+                            # --- INICIO DEL BLOQUE A REEMPLAZAR 3 ---
+                            def actualizar_datos_hoja(datos_hoja, mapa_hoja):
+                                if not datos_hoja or not mapa_hoja or mapa_hoja['id'] == -1 or mapa_hoja['desc'] == -1: return False
+                                cambio_realizado = False
+                                for i in range(1, len(datos_hoja)):
+                                    k = generar_llave(datos_hoja[i][mapa_hoja['id']], datos_hoja[i][mapa_hoja['desc']])
+                                    if k in cambios_a_guardar:
+                                        c = cambios_a_guardar[k]
+                                        cambio_realizado = True
+                                        if 'estatus' in c and mapa_hoja['estatus'] >= 0: datos_hoja[i][mapa_hoja['estatus']] = c['estatus']
+                                        if 'estatus_envio' in c and mapa_hoja.get('est_env', -1) >= 0: datos_hoja[i][mapa_hoja['est_env']] = c['estatus_envio']
+                                        if 'remision_num' in c and mapa_hoja['rem'] >= 0: datos_hoja[i][mapa_hoja['rem']] = c['remision_num']
+                                        if 'usuario_rem' in c and mapa_hoja['usr_rem'] >= 0: datos_hoja[i][mapa_hoja['usr_rem']] = c['usuario_rem']
+                                        if 'comentario' in c and mapa_hoja['coment'] >= 0: datos_hoja[i][mapa_hoja['coment']] = c['comentario']
+                                        if 'paqueteria' in c and mapa_hoja['paq'] >= 0: datos_hoja[i][mapa_hoja['paq']] = c['paqueteria']
+                                        if 'guia' in c and mapa_hoja['guia'] >= 0: datos_hoja[i][mapa_hoja['guia']] = c['guia']
+                                        if 'guia_retorno' in c and mapa_hoja.get('guia_ret', -1) >= 0: datos_hoja[i][mapa_hoja['guia_ret']] = c['guia_retorno'] # <-- ESCRITURA EN SHEETS AQUÍ
+                                        if 'vencimiento' in c and mapa_hoja['venc'] >= 0: datos_hoja[i][mapa_hoja['venc']] = c['vencimiento']
+                                        if 'asignacion' in c and mapa_hoja['asig'] >= 0: datos_hoja[i][mapa_hoja['asig']] = c['asignacion']
+                                        if 'fecha_confi' in c and mapa_hoja['confi'] >= 0: datos_hoja[i][mapa_hoja['confi']] = c['fecha_confi']
+                                        if 'fecha_envio' in c and mapa_hoja['envio'] >= 0: datos_hoja[i][mapa_hoja['envio']] = c['fecha_envio']
+                                        if 'fecha_recibido' in c and mapa_hoja['recibido'] >= 0: datos_hoja[i][mapa_hoja['recibido']] = c['fecha_recibido']
+                                        if 'fecha_facturacion' in c and mapa_hoja['fact'] >= 0: datos_hoja[i][mapa_hoja['fact']] = c['fecha_facturacion']
+                                return cambio_realizado
+    # --- FIN DEL BLOQUE A REEMPLAZAR 3 ---
 
-                        hay_cambios_uni = actualizar_datos_hoja(datos_uni, mapa_uni)
-                        hay_cambios_hist = actualizar_datos_hoja(datos_hist, mapa_hist)
+                            hay_cambios_uni = actualizar_datos_hoja(datos_uni, mapa_uni)
+                            hay_cambios_hist = actualizar_datos_hoja(datos_hist, mapa_hist)
 
-                        if hay_cambios_uni: ws_uni.update(range_name='A1', values=datos_uni, value_input_option='USER_ENTERED')
-                        if hay_cambios_hist and datos_hist: ws_hist.update(range_name='A1', values=datos_hist, value_input_option='USER_ENTERED')
+                            if hay_cambios_uni: ws_uni.update(range_name='A1', values=datos_uni, value_input_option='USER_ENTERED')
+                            if hay_cambios_hist and datos_hist: ws_hist.update(range_name='A1', values=datos_hist, value_input_option='USER_ENTERED')
 
-                    if any(v.get('crear_compra') for v in cambios_a_guardar.values()) or cambios_bd_compras:
-                        try:
-                            ws_comp = doc.worksheet("BD_COMPRAS")
-                            datos_comp_crudos = ws_comp.get_all_values()
-                            if not datos_comp_crudos:
-                                headers_comp = ['Siniestro', 'Taller', 'Vehículo', 'Descripción Pieza', 'Proveedor', 'Costo Compra', 'Fecha Compra', 'Tiempo Entrega (Días)', 'Recibido', 'Condición Pago', 'Días Crédito', 'Estatus Pago', 'Aseguradora']
-                                datos_comp = [headers_comp]
-                            else:
-                                headers_comp = [str(h).strip() for h in datos_comp_crudos[0]]
-                                datos_comp = [headers_comp]
-                                for fila in datos_comp_crudos[1:]:
-                                    if any(str(celda).strip() for celda in fila): datos_comp.append(fila)
+                        if any(v.get('crear_compra') for v in cambios_a_guardar.values()) or cambios_bd_compras:
+                            try:
+                                ws_comp = doc.worksheet("BD_COMPRAS")
+                                datos_comp_crudos = ws_comp.get_all_values()
+                                if not datos_comp_crudos:
+                                    headers_comp = ['Siniestro', 'Taller', 'Vehículo', 'Descripción Pieza', 'Proveedor', 'Costo Compra', 'Fecha Compra', 'Tiempo Entrega (Días)', 'Recibido', 'Condición Pago', 'Días Crédito', 'Estatus Pago', 'Aseguradora']
+                                    datos_comp = [headers_comp]
+                                else:
+                                    headers_comp = [str(h).strip() for h in datos_comp_crudos[0]]
+                                    datos_comp = [headers_comp]
+                                    for fila in datos_comp_crudos[1:]:
+                                        if any(str(celda).strip() for celda in fila): datos_comp.append(fila)
                             
-                            def get_col_idx(name):
-                                if name in headers_comp: return headers_comp.index(name)
-                                headers_comp.append(name); datos_comp[0] = headers_comp
-                                for r in datos_comp[1:]: r.append("")
-                                return len(headers_comp) - 1
+                                def get_col_idx(name):
+                                    if name in headers_comp: return headers_comp.index(name)
+                                    headers_comp.append(name); datos_comp[0] = headers_comp
+                                    for r in datos_comp[1:]: r.append("")
+                                    return len(headers_comp) - 1
                             
-                            idx_c_sin = get_col_idx('Siniestro'); idx_c_desc = get_col_idx('Descripción Pieza'); i_tall = get_col_idx('Taller'); i_veh = get_col_idx('Vehículo')
-                            i_prov = get_col_idx('Proveedor'); i_costo = get_col_idx('Costo Compra'); i_fcomp = get_col_idx('Fecha Compra'); i_tiempo = get_col_idx('Tiempo Entrega (Días)')
-                            i_rec = get_col_idx('Recibido'); i_cond_pago = get_col_idx('Condición Pago'); i_dias_cred = get_col_idx('Días Crédito'); i_est_pago = get_col_idx('Estatus Pago'); i_aseg = get_col_idx('Aseguradora')
+                                idx_c_sin = get_col_idx('Siniestro'); idx_c_desc = get_col_idx('Descripción Pieza'); i_tall = get_col_idx('Taller'); i_veh = get_col_idx('Vehículo')
+                                i_prov = get_col_idx('Proveedor'); i_costo = get_col_idx('Costo Compra'); i_fcomp = get_col_idx('Fecha Compra'); i_tiempo = get_col_idx('Tiempo Entrega (Días)')
+                                i_rec = get_col_idx('Recibido'); i_cond_pago = get_col_idx('Condición Pago'); i_dias_cred = get_col_idx('Días Crédito'); i_est_pago = get_col_idx('Estatus Pago'); i_aseg = get_col_idx('Aseguradora')
                             
-                            llaves_en_compras = set()
-                            nuevos_datos_comp = [headers_comp]
-                            for i in range(1, len(datos_comp)):
-                                while len(datos_comp[i]) < len(headers_comp): datos_comp[i].append("")
-                                k_c = generar_llave(datos_comp[i][idx_c_sin], datos_comp[i][idx_c_desc])
-                                llaves_en_compras.add(k_c)
-                                eliminar_fila = False
+                                llaves_en_compras = set()
+                                nuevos_datos_comp = [headers_comp]
+                                for i in range(1, len(datos_comp)):
+                                    while len(datos_comp[i]) < len(headers_comp): datos_comp[i].append("")
+                                    k_c = generar_llave(datos_comp[i][idx_c_sin], datos_comp[i][idx_c_desc])
+                                    llaves_en_compras.add(k_c)
+                                    eliminar_fila = False
                                 
-                                if k_c in cambios_bd_compras:
-                                    cb = cambios_bd_compras[k_c]
-                                    if cb.get('cancelar_compra'): eliminar_fila = True
-                                    else:
-                                        if str(cb.get('costo','')).strip(): datos_comp[i][i_costo] = cb['costo']
-                                        if str(cb.get('tiempo','')).strip(): datos_comp[i][i_tiempo] = cb['tiempo']
-                                        if 'cond_pago' in cb and str(cb['cond_pago']).strip() != 'nan': datos_comp[i][i_cond_pago] = cb['cond_pago']
-                                        if 'dias_credito' in cb and str(cb['dias_credito']).strip() != 'nan': datos_comp[i][i_dias_cred] = cb['dias_credito']
-                                        if 'estatus_pago' in cb and str(cb['estatus_pago']).strip() != 'nan': datos_comp[i][i_est_pago] = cb['estatus_pago']
-                                        if 'prov' in cb and str(cb['prov']).strip() and str(cb['prov']).strip() != 'nan': datos_comp[i][i_prov] = cb['prov']
-                                        if 'recibido' in cb: datos_comp[i][i_rec] = cb['recibido']
+                                    if k_c in cambios_bd_compras:
+                                        cb = cambios_bd_compras[k_c]
+                                        if cb.get('cancelar_compra'): eliminar_fila = True
+                                        else:
+                                            if str(cb.get('costo','')).strip(): datos_comp[i][i_costo] = cb['costo']
+                                            if str(cb.get('tiempo','')).strip(): datos_comp[i][i_tiempo] = cb['tiempo']
+                                            if 'cond_pago' in cb and str(cb['cond_pago']).strip() != 'nan': datos_comp[i][i_cond_pago] = cb['cond_pago']
+                                            if 'dias_credito' in cb and str(cb['dias_credito']).strip() != 'nan': datos_comp[i][i_dias_cred] = cb['dias_credito']
+                                            if 'estatus_pago' in cb and str(cb['estatus_pago']).strip() != 'nan': datos_comp[i][i_est_pago] = cb['estatus_pago']
+                                            if 'prov' in cb and str(cb['prov']).strip() and str(cb['prov']).strip() != 'nan': datos_comp[i][i_prov] = cb['prov']
+                                            if 'recibido' in cb: datos_comp[i][i_rec] = cb['recibido']
                                 
-                                if k_c in cambios_a_guardar and cambios_a_guardar[k_c].get('crear_compra'):
-                                    v_po = cambios_a_guardar[k_c]
-                                    po_prov = str(v_po.get('compra_prov', '')).strip()
-                                    po_costo = str(v_po.get('compra_costo', '')).strip()
+                                    if k_c in cambios_a_guardar and cambios_a_guardar[k_c].get('crear_compra'):
+                                        v_po = cambios_a_guardar[k_c]
+                                        po_prov = str(v_po.get('compra_prov', '')).strip()
+                                        po_costo = str(v_po.get('compra_costo', '')).strip()
                                     
-                                    if po_prov and po_prov not in ['None', 'nan', '']:
-                                        datos_comp[i][i_prov] = po_prov
-                                        if not df_proveedores.empty:
+                                        if po_prov and po_prov not in ['None', 'nan', '']:
+                                            datos_comp[i][i_prov] = po_prov
+                                            if not df_proveedores.empty:
+                                                for _, row_p in df_proveedores.iterrows():
+                                                    p_val = str(row_p.get('Proveedor', '')).strip().upper(); s_val = str(row_p.get('Sucursal', '')).strip().upper()
+                                                    llave_p = f"{p_val} - {s_val}" if s_val else p_val
+                                                    if llave_p == po_prov:
+                                                        t_str = str(row_p.get('Tiempo de Entrega', '')).upper()
+                                                        nums = re.findall(r'\d+', t_str)
+                                                        if nums: datos_comp[i][i_tiempo] = nums[-1]
+                                                        cond_p = str(row_p.get('Condición Pago', '')).strip().title()
+                                                        if cond_p: datos_comp[i][i_cond_pago] = cond_p
+                                                        dias_c = str(row_p.get('Días Crédito', '0')).strip()
+                                                        if dias_c: datos_comp[i][i_dias_cred] = dias_c
+                                                        break
+                                        if po_prov == 'EBAY':
+                                            datos_comp[i][i_tiempo] = '10'; datos_comp[i][i_cond_pago] = 'Pago en Plataforma'; datos_comp[i][i_dias_cred] = '0'
+                                        elif po_prov == 'MERCADO LIBRE':
+                                            datos_comp[i][i_tiempo] = '5'; datos_comp[i][i_cond_pago] = 'Pago en Plataforma'; datos_comp[i][i_dias_cred] = '0'
+                                        elif v_po.get('compra_es_taller') or po_prov.upper().startswith('TALLER:'):
+                                            datos_comp[i][i_tiempo] = '0'; datos_comp[i][i_cond_pago] = 'Pago a Taller'; datos_comp[i][i_dias_cred] = '0'; datos_comp[i][i_rec] = 'SI'
+                                            if v_po.get('compra_estatus_pago'):
+                                                datos_comp[i][i_est_pago] = v_po['compra_estatus_pago']
+                                        if po_costo and po_costo not in ['None', 'nan', '']:
+                                            datos_comp[i][i_costo] = po_costo
+
+                                    if not eliminar_fila: nuevos_datos_comp.append(datos_comp[i])
+                                        
+                                fecha_hoy_comp = datetime.datetime.now(tz_mx).strftime('%d/%b/%y')
+                                nuevas_filas = []
+                                for k, v in cambios_a_guardar.items():
+                                    if v.get('crear_compra') and k not in llaves_en_compras:
+                                        n_row = [""] * len(headers_comp)
+                                        # Extraer los datos guardados desde el Panel Operativo
+                                        veh_info = str(v.get('compra_vehiculo', '')).strip()
+                                    
+                                        # Tratar de buscar el año y el VIN original desde df_completo para armar el formato homologado
+                                        veh_homologado = veh_info
+                                        if not df_completo.empty:
+                                            match_row = df_completo[
+                                                (df_completo[col_id_univ].astype(str).str.strip().str.upper() == str(k[0]).upper()) & 
+                                                (df_completo[col_desc_univ].astype(str).str.strip().str.upper() == str(k[1]).upper())
+                                            ]
+                                            if not match_row.empty:
+                                                r_orig = match_row.iloc[0]
+                                                c_m = str(r_orig.get(col_marca_univ, '')).strip().upper()
+                                                c_mod = str(r_orig.get(col_modelo_univ, '')).strip().upper()
+                                                auto_b = c_mod if c_mod.startswith(c_m) else f"{c_m} {c_mod}".strip()
+                                            
+                                                col_ano_buscar = next((c for c in df_completo.columns if "AÑO" in str(c).upper() or "ANO" in str(c).upper()), None)
+                                                col_vin_buscar = next((c for c in df_completo.columns if "VIN" in str(c).upper() or "SERIE" in str(c).upper()), None)
+                                                col_aseg_buscar = next((c for c in df_completo.columns if "ASEGURADORA" in str(c).upper()), None)
+                                            
+                                                ano_b = str(r_orig.get(col_ano_buscar, '')).replace('.0', '').strip() if col_ano_buscar else ""
+                                                vin_b = str(r_orig.get(col_vin_buscar, '')).strip().upper() if col_vin_buscar else ""
+                                                aseg_b = str(r_orig.get(col_aseg_buscar, '')).strip().upper() if col_aseg_buscar else ""
+                                            
+                                                partes_v = [auto_b, ano_b, vin_b]
+                                                veh_homologado = " | ".join([p for p in partes_v if p and p not in ['NAN', 'NONE']])
+                                                n_row[i_aseg] = aseg_b
+
+                                        n_row[idx_c_sin] = k[0]
+                                        n_row[idx_c_desc] = k[1]
+                                        n_row[i_tall] = v.get('compra_taller', '')
+                                        n_row[i_veh] = veh_homologado
+                                        n_row[i_fcomp] = fecha_hoy_comp
+                                        n_row[i_rec] = 'NO'
+                                        n_row[i_costo] = v.get('compra_costo', '0')
+                                        n_row[i_est_pago] = 'Pendiente'
+                                    
+                                        nombre_prov_completo = str(v.get('compra_prov', '')).strip()
+                                        eta_calc = "0"; cond_pago_calc = ""; dias_cred_calc = "0"
+                                        if nombre_prov_completo and not df_proveedores.empty:
                                             for _, row_p in df_proveedores.iterrows():
                                                 p_val = str(row_p.get('Proveedor', '')).strip().upper(); s_val = str(row_p.get('Sucursal', '')).strip().upper()
                                                 llave_p = f"{p_val} - {s_val}" if s_val else p_val
-                                                if llave_p == po_prov:
-                                                    t_str = str(row_p.get('Tiempo de Entrega', '')).upper()
-                                                    nums = re.findall(r'\d+', t_str)
-                                                    if nums: datos_comp[i][i_tiempo] = nums[-1]
-                                                    cond_p = str(row_p.get('Condición Pago', '')).strip().title()
-                                                    if cond_p: datos_comp[i][i_cond_pago] = cond_p
-                                                    dias_c = str(row_p.get('Días Crédito', '0')).strip()
-                                                    if dias_c: datos_comp[i][i_dias_cred] = dias_c
-                                                    break
-                                    if po_prov == 'EBAY':
-                                        datos_comp[i][i_tiempo] = '10'; datos_comp[i][i_cond_pago] = 'Pago en Plataforma'; datos_comp[i][i_dias_cred] = '0'
-                                    elif po_prov == 'MERCADO LIBRE':
-                                        datos_comp[i][i_tiempo] = '5'; datos_comp[i][i_cond_pago] = 'Pago en Plataforma'; datos_comp[i][i_dias_cred] = '0'
-                                    elif v_po.get('compra_es_taller') or po_prov.upper().startswith('TALLER:'):
-                                        datos_comp[i][i_tiempo] = '0'; datos_comp[i][i_cond_pago] = 'Pago a Taller'; datos_comp[i][i_dias_cred] = '0'; datos_comp[i][i_rec] = 'SI'
-                                        if v_po.get('compra_estatus_pago'):
-                                            datos_comp[i][i_est_pago] = v_po['compra_estatus_pago']
-                                    if po_costo and po_costo not in ['None', 'nan', '']:
-                                        datos_comp[i][i_costo] = po_costo
-
-                                if not eliminar_fila: nuevos_datos_comp.append(datos_comp[i])
-                                        
-                            fecha_hoy_comp = datetime.datetime.now(tz_mx).strftime('%d/%b/%y')
-                            nuevas_filas = []
-                            for k, v in cambios_a_guardar.items():
-                                if v.get('crear_compra') and k not in llaves_en_compras:
-                                    n_row = [""] * len(headers_comp)
-                                    # Extraer los datos guardados desde el Panel Operativo
-                                    veh_info = str(v.get('compra_vehiculo', '')).strip()
-                                    
-                                    # Tratar de buscar el año y el VIN original desde df_completo para armar el formato homologado
-                                    veh_homologado = veh_info
-                                    if not df_completo.empty:
-                                        match_row = df_completo[
-                                            (df_completo[col_id_univ].astype(str).str.strip().str.upper() == str(k[0]).upper()) & 
-                                            (df_completo[col_desc_univ].astype(str).str.strip().str.upper() == str(k[1]).upper())
-                                        ]
-                                        if not match_row.empty:
-                                            r_orig = match_row.iloc[0]
-                                            c_m = str(r_orig.get(col_marca_univ, '')).strip().upper()
-                                            c_mod = str(r_orig.get(col_modelo_univ, '')).strip().upper()
-                                            auto_b = c_mod if c_mod.startswith(c_m) else f"{c_m} {c_mod}".strip()
-                                            
-                                            col_ano_buscar = next((c for c in df_completo.columns if "AÑO" in str(c).upper() or "ANO" in str(c).upper()), None)
-                                            col_vin_buscar = next((c for c in df_completo.columns if "VIN" in str(c).upper() or "SERIE" in str(c).upper()), None)
-                                            col_aseg_buscar = next((c for c in df_completo.columns if "ASEGURADORA" in str(c).upper()), None)
-                                            
-                                            ano_b = str(r_orig.get(col_ano_buscar, '')).replace('.0', '').strip() if col_ano_buscar else ""
-                                            vin_b = str(r_orig.get(col_vin_buscar, '')).strip().upper() if col_vin_buscar else ""
-                                            aseg_b = str(r_orig.get(col_aseg_buscar, '')).strip().upper() if col_aseg_buscar else ""
-                                            
-                                            partes_v = [auto_b, ano_b, vin_b]
-                                            veh_homologado = " | ".join([p for p in partes_v if p and p not in ['NAN', 'NONE']])
-                                            n_row[i_aseg] = aseg_b
-
-                                    n_row[idx_c_sin] = k[0]
-                                    n_row[idx_c_desc] = k[1]
-                                    n_row[i_tall] = v.get('compra_taller', '')
-                                    n_row[i_veh] = veh_homologado
-                                    n_row[i_fcomp] = fecha_hoy_comp
-                                    n_row[i_rec] = 'NO'
-                                    n_row[i_costo] = v.get('compra_costo', '0')
-                                    n_row[i_est_pago] = 'Pendiente'
-                                    
-                                    nombre_prov_completo = str(v.get('compra_prov', '')).strip()
-                                    eta_calc = "0"; cond_pago_calc = ""; dias_cred_calc = "0"
-                                    if nombre_prov_completo and not df_proveedores.empty:
-                                        for _, row_p in df_proveedores.iterrows():
-                                            p_val = str(row_p.get('Proveedor', '')).strip().upper(); s_val = str(row_p.get('Sucursal', '')).strip().upper()
-                                            llave_p = f"{p_val} - {s_val}" if s_val else p_val
-                                            if llave_p == nombre_prov_completo:
-                                                tiempo_str = str(row_p.get('Tiempo de Entrega', '')).upper()
-                                                numeros = re.findall(r'\d+', tiempo_str)
-                                                if numeros: eta_calc = numeros[-1]
-                                                # Normalizar condición de pago a los 5 estatus homologados
-                                                cond_raw = str(row_p.get('Condición Pago', '')).strip().upper()
-                                                if 'PLAT' in cond_raw: cond_pago_calc = 'Pago en Plataforma'
-                                                elif 'CONTRA' in cond_raw: cond_pago_calc = 'Contra Entrega'
-                                                elif 'CRED' in cond_raw or 'CRÉD' in cond_raw: cond_pago_calc = 'Crédito'
-                                                elif 'ANTICIPADO' in cond_raw or 'PREV' in cond_raw or 'CONTADO' in cond_raw: cond_pago_calc = 'Pago Anticipado'
-                                                elif 'ANTIC' in cond_raw: cond_pago_calc = 'Anticipo'
+                                                if llave_p == nombre_prov_completo:
+                                                    tiempo_str = str(row_p.get('Tiempo de Entrega', '')).upper()
+                                                    numeros = re.findall(r'\d+', tiempo_str)
+                                                    if numeros: eta_calc = numeros[-1]
+                                                    # Normalizar condición de pago a los 5 estatus homologados
+                                                    cond_raw = str(row_p.get('Condición Pago', '')).strip().upper()
+                                                    if 'PLAT' in cond_raw: cond_pago_calc = 'Pago en Plataforma'
+                                                    elif 'CONTRA' in cond_raw: cond_pago_calc = 'Contra Entrega'
+                                                    elif 'CRED' in cond_raw or 'CRÉD' in cond_raw: cond_pago_calc = 'Crédito'
+                                                    elif 'ANTICIPADO' in cond_raw or 'PREV' in cond_raw or 'CONTADO' in cond_raw: cond_pago_calc = 'Pago Anticipado'
+                                                    elif 'ANTIC' in cond_raw: cond_pago_calc = 'Anticipo'
                                                 
-                                                dias_cred_calc = str(row_p.get('Días Crédito', '0')).strip()
-                                                break
-                                    if nombre_prov_completo == 'EBAY':
-                                        eta_calc = '10'; cond_pago_calc = 'Pago en Plataforma'; dias_cred_calc = '0'
-                                    elif nombre_prov_completo == 'MERCADO LIBRE':
-                                        eta_calc = '5'; cond_pago_calc = 'Pago en Plataforma'; dias_cred_calc = '0'
-                                    elif v.get('compra_es_taller') or nombre_prov_completo.upper().startswith('TALLER:'):
-                                        eta_calc = '0'; cond_pago_calc = 'Pago a Taller'; dias_cred_calc = '0'
-                                        n_row[i_rec] = 'SI'
-                                        n_row[i_est_pago] = v.get('compra_estatus_pago', 'Pendiente')
-                                    n_row[i_prov] = nombre_prov_completo; n_row[i_tiempo] = eta_calc if eta_calc else '0'
-                                    n_row[i_cond_pago] = cond_pago_calc; n_row[i_dias_cred] = dias_cred_calc
-                                    nuevas_filas.append(n_row)
+                                                    dias_cred_calc = str(row_p.get('Días Crédito', '0')).strip()
+                                                    break
+                                        if nombre_prov_completo == 'EBAY':
+                                            eta_calc = '10'; cond_pago_calc = 'Pago en Plataforma'; dias_cred_calc = '0'
+                                        elif nombre_prov_completo == 'MERCADO LIBRE':
+                                            eta_calc = '5'; cond_pago_calc = 'Pago en Plataforma'; dias_cred_calc = '0'
+                                        elif v.get('compra_es_taller') or nombre_prov_completo.upper().startswith('TALLER:'):
+                                            eta_calc = '0'; cond_pago_calc = 'Pago a Taller'; dias_cred_calc = '0'
+                                            n_row[i_rec] = 'SI'
+                                            n_row[i_est_pago] = v.get('compra_estatus_pago', 'Pendiente')
+                                        n_row[i_prov] = nombre_prov_completo; n_row[i_tiempo] = eta_calc if eta_calc else '0'
+                                        n_row[i_cond_pago] = cond_pago_calc; n_row[i_dias_cred] = dias_cred_calc
+                                        nuevas_filas.append(n_row)
                             
-                            filas_a_escribir = nuevos_datos_comp + nuevas_filas
-                            while len(filas_a_escribir) < len(datos_comp_crudos): filas_a_escribir.append([""] * len(headers_comp))
-                            # --- EL AJUSTE FINAL: table_range="A1" y clear() ---
-                            ws_comp.clear()
-                            ws_comp.update(range_name='A1', values=filas_a_escribir, value_input_option='USER_ENTERED')
-                        except Exception as e_comp: st.warning(f"Nota: Hubo un problema sincronizando BD_COMPRAS: {e_comp}")
+                                filas_a_escribir = nuevos_datos_comp + nuevas_filas
+                                while len(filas_a_escribir) < len(datos_comp_crudos): filas_a_escribir.append([""] * len(headers_comp))
+                                # --- EL AJUSTE FINAL: table_range="A1" y clear() ---
+                                ws_comp.clear()
+                                ws_comp.update(range_name='A1', values=filas_a_escribir, value_input_option='USER_ENTERED')
+                            except Exception as e_comp: st.warning(f"Nota: Hubo un problema sincronizando BD_COMPRAS: {e_comp}")
 
-                    llaves_a_imprimir = [k for k, v in cambios_a_guardar.items() if v.get('imprimir_remision') == True]
-                    if llaves_a_imprimir:
-                        marcados_remision = df_completo[df_completo.apply(lambda r: generar_llave(r.get(col_id_univ, ''), r.get(col_desc_univ, '')) in llaves_a_imprimir, axis=1)]
-                        cols_agrup_univ = [col_id_univ, col_taller_univ, col_marca_univ, col_modelo_univ]
-                        agrupadores = [c for c in cols_agrup_univ if c in marcados_remision.columns]
+                        llaves_a_imprimir = [k for k, v in cambios_a_guardar.items() if v.get('imprimir_remision') == True]
+                        if llaves_a_imprimir:
+                            marcados_remision = df_completo[df_completo.apply(lambda r: generar_llave(r.get(col_id_univ, ''), r.get(col_desc_univ, '')) in llaves_a_imprimir, axis=1)]
+                            cols_agrup_univ = [col_id_univ, col_taller_univ, col_marca_univ, col_modelo_univ]
+                            agrupadores = [c for c in cols_agrup_univ if c in marcados_remision.columns]
                         
-                        avisos_unicos = set()
-                        pdfs_list = []
-                        usuario_print = st.session_state.get('usuario_actual', 'Sistema')
+                            avisos_unicos = set()
+                            pdfs_list = []
+                            usuario_print = st.session_state.get('usuario_actual', 'Sistema')
                         
-                        for keys, df_g in marcados_remision.groupby(agrupadores):
-                            siniestro_v = keys[agrupadores.index(col_id_univ)] if col_id_univ in agrupadores else ""
-                            taller_v = keys[agrupadores.index(col_taller_univ)] if col_taller_univ in agrupadores else ""
-                            marca_v = keys[agrupadores.index(col_marca_univ)] if col_marca_univ in agrupadores else ""
-                            modelo_v = keys[agrupadores.index(col_modelo_univ)] if col_modelo_univ in agrupadores else ""
+                            for keys, df_g in marcados_remision.groupby(agrupadores):
+                                siniestro_v = keys[agrupadores.index(col_id_univ)] if col_id_univ in agrupadores else ""
+                                taller_v = keys[agrupadores.index(col_taller_univ)] if col_taller_univ in agrupadores else ""
+                                marca_v = keys[agrupadores.index(col_marca_univ)] if col_marca_univ in agrupadores else ""
+                                modelo_v = keys[agrupadores.index(col_modelo_univ)] if col_modelo_univ in agrupadores else ""
                             
-                            folio_str_print = "S/N"
-                            dir_elegida_pdf = ""
-                            nota_rem_pdf = ""
-                            for _, row_rem in df_g.iterrows():
-                                key_rem = generar_llave(row_rem.get(col_id_univ, ''), row_rem.get(col_desc_univ, ''))
-                                if key_rem in cambios_a_guardar:
-                                    if folio_str_print == "S/N" and 'remision_num' in cambios_a_guardar[key_rem]:
-                                        folio_str_print = cambios_a_guardar[key_rem]['remision_num']
-                                    if not dir_elegida_pdf and cambios_a_guardar[key_rem].get('direccion_elegida'):
-                                        dir_elegida_pdf = str(cambios_a_guardar[key_rem]['direccion_elegida']).strip()
-                                    if not nota_rem_pdf and cambios_a_guardar[key_rem].get('nota_remision'):
-                                        nota_rem_pdf = str(cambios_a_guardar[key_rem]['nota_remision']).strip()
-                                    if folio_str_print != "S/N" and dir_elegida_pdf and nota_rem_pdf:
-                                        break
-                            
-                            fecha_actual = datetime.datetime.now(tz_mx)
-                            fecha_header = fecha_actual.strftime('%d/%b/%Y').upper()
-                            firma_digital = f"Generado por: {usuario_print}"
-                            
-                            dir_v = dir_elegida_pdf
-                            if not dir_v:
-                                col_cat_taller = next((c for c in df_catalogo.columns if "TALLER" in str(c).upper()), None)
-                                if not df_catalogo.empty and col_cat_taller:
-                                    match_taller = df_catalogo[df_catalogo[col_cat_taller].astype(str).str.strip().str.upper() == str(taller_v).strip().upper()]
-                                    if not match_taller.empty:
-                                        col_dir = next((c for c in df_catalogo.columns if "DIRECCI" in str(c).upper()), None)
-                                        if col_dir: dir_v = str(match_taller.iloc[0].get(col_dir, '')).strip()
-                                    else: avisos_unicos.add(f"⚠️ AVISO: El CDR '{taller_v}' no está registrado.")
-                                else: avisos_unicos.add(f"⚠️ AVISO: El CDR '{taller_v}' no está registrado.")
-
-                            def limpiar_texto(txt): return str(txt).encode('latin-1', 'replace').decode('latin-1')
-
-                            pdf = FPDF(orientation='L', unit='mm', format='A4')
-                            pdf.set_auto_page_break(auto=False, margin=0); pdf.add_page()
-                            
-                            def dibujar_bloque_remision(x_offset):
-                                import os
-                                y_offset = 15
-                                if os.path.exists("logo.png"):
-                                    try: pdf.image("logo.png", x_offset, y_offset - 3, 30)
-                                    except: pass
-                                
-                                pdf.set_font("Arial", 'B', 10); pdf.set_text_color(0, 51, 102); pdf.set_xy(x_offset + 32, y_offset)
-                                pdf.cell(70, 5, limpiar_texto("PREMIER SERVICIOS Y REFACCIONES"))
-                                pdf.set_font("Arial", 'B', 8); pdf.set_xy(x_offset + 32, y_offset + 5); pdf.cell(70, 4, limpiar_texto("PMR SERVICIOS AUTOMOTRIZ"))
-                                pdf.set_font("Arial", '', 7); pdf.set_text_color(100, 100, 100); pdf.set_xy(x_offset + 32, y_offset + 9); pdf.cell(70, 3, limpiar_texto("ALLENDE 228, AÑO DE JUAREZ"))
-                                pdf.set_xy(x_offset + 32, y_offset + 12); pdf.cell(70, 3, limpiar_texto("SAN NICOLAS DE LOS GARZA, N.L. | PSA 211015 B30"))
-
-                                pdf.set_text_color(0, 0, 0); pdf.set_xy(x_offset + 105, y_offset); pdf.set_font("Arial", 'B', 9); pdf.cell(30, 5, "REMISION", border=1, align='C')
-                                pdf.set_text_color(200, 0, 0); pdf.set_font("Arial", 'B', 10); pdf.set_xy(x_offset + 105, y_offset + 5); pdf.cell(30, 6, folio_str_print, border=1, align='C')
-                                pdf.set_text_color(100, 100, 100); pdf.set_font("Arial", '', 7); pdf.set_xy(x_offset + 105, y_offset + 12); pdf.cell(30, 4, f"FECHA: {fecha_header}", align='C')
-                                
-                                y_datos = y_offset + 22; pdf.set_fill_color(220, 220, 220); pdf.set_text_color(0, 0, 0); pdf.set_font("Arial", 'B', 7)
-                                pdf.set_xy(x_offset, y_datos); pdf.cell(20, 5, "TALLER", border=1, fill=True); pdf.set_font("Arial", '', 7); pdf.cell(115, 5, limpiar_texto(f" {taller_v}")[:75], border=1)
-                                y_datos += 5; pdf.set_xy(x_offset, y_datos); pdf.set_font("Arial", 'B', 7); pdf.cell(20, 5, "DIRECCION", border=1, fill=True); pdf.set_font("Arial", '', 7); pdf.cell(115, 5, limpiar_texto(f" {dir_v}")[:85], border=1)
-                                y_datos += 5; pdf.set_xy(x_offset, y_datos); pdf.set_font("Arial", 'B', 7); pdf.cell(20, 5, "SINIESTRO", border=1, fill=True); pdf.set_font("Arial", 'B', 8); pdf.cell(45, 5, limpiar_texto(f" {siniestro_v}"), border=1)
-                                pdf.set_font("Arial", 'B', 7); pdf.cell(20, 5, "VEHICULO", border=1, fill=True); pdf.set_font("Arial", '', 7); pdf.cell(50, 5, limpiar_texto(f" {marca_v} {modelo_v}")[:35], border=1)
-
-                                y_tabla = y_datos + 10; pdf.set_xy(x_offset, y_tabla); pdf.set_fill_color(0, 0, 0); pdf.set_text_color(255, 255, 255); pdf.set_font("Arial", 'B', 7)
-                                pdf.cell(15, 6, "CANT", border=1, fill=True, align='C'); pdf.cell(120, 6, "DESCRIPCION", border=1, fill=True, align='C')
-
-                                y_item = y_tabla + 6; pdf.set_text_color(0, 0, 0); pdf.set_font("Arial", '', 7)
+                                folio_str_print = "S/N"
+                                dir_elegida_pdf = ""
+                                nota_rem_pdf = ""
                                 for _, row_rem in df_g.iterrows():
-                                    cant_v = str(row_rem.get(col_cant_univ, 1))
-                                    if not cant_v.strip() or cant_v == 'nan': cant_v = '1'
-                                    pdf.set_xy(x_offset, y_item); pdf.cell(15, 5, limpiar_texto(cant_v), border=1, align='C'); pdf.cell(120, 5, limpiar_texto(str(row_rem.get(col_desc_univ, '')))[:80], border=1)
-                                    y_item += 5
+                                    key_rem = generar_llave(row_rem.get(col_id_univ, ''), row_rem.get(col_desc_univ, ''))
+                                    if key_rem in cambios_a_guardar:
+                                        if folio_str_print == "S/N" and 'remision_num' in cambios_a_guardar[key_rem]:
+                                            folio_str_print = cambios_a_guardar[key_rem]['remision_num']
+                                        if not dir_elegida_pdf and cambios_a_guardar[key_rem].get('direccion_elegida'):
+                                            dir_elegida_pdf = str(cambios_a_guardar[key_rem]['direccion_elegida']).strip()
+                                        if not nota_rem_pdf and cambios_a_guardar[key_rem].get('nota_remision'):
+                                            nota_rem_pdf = str(cambios_a_guardar[key_rem]['nota_remision']).strip()
+                                        if folio_str_print != "S/N" and dir_elegida_pdf and nota_rem_pdf:
+                                            break
+                            
+                                fecha_actual = datetime.datetime.now(tz_mx)
+                                fecha_header = fecha_actual.strftime('%d/%b/%Y').upper()
+                                firma_digital = f"Generado por: {usuario_print}"
+                            
+                                dir_v = dir_elegida_pdf
+                                if not dir_v:
+                                    col_cat_taller = next((c for c in df_catalogo.columns if "TALLER" in str(c).upper()), None)
+                                    if not df_catalogo.empty and col_cat_taller:
+                                        match_taller = df_catalogo[df_catalogo[col_cat_taller].astype(str).str.strip().str.upper() == str(taller_v).strip().upper()]
+                                        if not match_taller.empty:
+                                            col_dir = next((c for c in df_catalogo.columns if "DIRECCI" in str(c).upper()), None)
+                                            if col_dir: dir_v = str(match_taller.iloc[0].get(col_dir, '')).strip()
+                                        else: avisos_unicos.add(f"⚠️ AVISO: El CDR '{taller_v}' no está registrado.")
+                                    else: avisos_unicos.add(f"⚠️ AVISO: El CDR '{taller_v}' no está registrado.")
 
-                                if nota_rem_pdf:
-                                    y_nota = y_item + 4
-                                    pdf.set_fill_color(220, 220, 220); pdf.set_text_color(0, 0, 0); pdf.set_font("Arial", 'B', 7)
-                                    pdf.set_xy(x_offset, y_nota); pdf.cell(135, 5, " NOTAS / OBSERVACIONES", border=1, fill=True)
-                                    pdf.set_font("Arial", '', 7)
-                                    pdf.set_left_margin(x_offset)
-                                    pdf.set_xy(x_offset, y_nota + 5)
-                                    pdf.multi_cell(135, 4.2, limpiar_texto(nota_rem_pdf)[:420], border=1)
-                                    pdf.set_left_margin(10)
+                                def limpiar_texto(txt): return str(txt).encode('latin-1', 'replace').decode('latin-1')
 
-                                pdf.set_xy(x_offset, 192); pdf.set_font("Arial", 'I', 6); pdf.set_text_color(120, 120, 120); pdf.cell(135, 4, limpiar_texto(firma_digital), align='R')
+                                pdf = FPDF(orientation='L', unit='mm', format='A4')
+                                pdf.set_auto_page_break(auto=False, margin=0); pdf.add_page()
+                            
+                                def dibujar_bloque_remision(x_offset):
+                                    import os
+                                    y_offset = 15
+                                    if os.path.exists("logo.png"):
+                                        try: pdf.image("logo.png", x_offset, y_offset - 3, 30)
+                                        except: pass
+                                
+                                    pdf.set_font("Arial", 'B', 10); pdf.set_text_color(0, 51, 102); pdf.set_xy(x_offset + 32, y_offset)
+                                    pdf.cell(70, 5, limpiar_texto("PREMIER SERVICIOS Y REFACCIONES"))
+                                    pdf.set_font("Arial", 'B', 8); pdf.set_xy(x_offset + 32, y_offset + 5); pdf.cell(70, 4, limpiar_texto("PMR SERVICIOS AUTOMOTRIZ"))
+                                    pdf.set_font("Arial", '', 7); pdf.set_text_color(100, 100, 100); pdf.set_xy(x_offset + 32, y_offset + 9); pdf.cell(70, 3, limpiar_texto("ALLENDE 228, AÑO DE JUAREZ"))
+                                    pdf.set_xy(x_offset + 32, y_offset + 12); pdf.cell(70, 3, limpiar_texto("SAN NICOLAS DE LOS GARZA, N.L. | PSA 211015 B30"))
 
-                            dibujar_bloque_remision(10)
-                            pdf.set_draw_color(180, 180, 180); pdf.line(148.5, 10, 148.5, 200); pdf.set_draw_color(0, 0, 0)
-                            dibujar_bloque_remision(152)
+                                    pdf.set_text_color(0, 0, 0); pdf.set_xy(x_offset + 105, y_offset); pdf.set_font("Arial", 'B', 9); pdf.cell(30, 5, "REMISION", border=1, align='C')
+                                    pdf.set_text_color(200, 0, 0); pdf.set_font("Arial", 'B', 10); pdf.set_xy(x_offset + 105, y_offset + 5); pdf.cell(30, 6, folio_str_print, border=1, align='C')
+                                    pdf.set_text_color(100, 100, 100); pdf.set_font("Arial", '', 7); pdf.set_xy(x_offset + 105, y_offset + 12); pdf.cell(30, 4, f"FECHA: {fecha_header}", align='C')
+                                
+                                    y_datos = y_offset + 22; pdf.set_fill_color(220, 220, 220); pdf.set_text_color(0, 0, 0); pdf.set_font("Arial", 'B', 7)
+                                    pdf.set_xy(x_offset, y_datos); pdf.cell(20, 5, "TALLER", border=1, fill=True); pdf.set_font("Arial", '', 7); pdf.cell(115, 5, limpiar_texto(f" {taller_v}")[:75], border=1)
+                                    y_datos += 5; pdf.set_xy(x_offset, y_datos); pdf.set_font("Arial", 'B', 7); pdf.cell(20, 5, "DIRECCION", border=1, fill=True); pdf.set_font("Arial", '', 7); pdf.cell(115, 5, limpiar_texto(f" {dir_v}")[:85], border=1)
+                                    y_datos += 5; pdf.set_xy(x_offset, y_datos); pdf.set_font("Arial", 'B', 7); pdf.cell(20, 5, "SINIESTRO", border=1, fill=True); pdf.set_font("Arial", 'B', 8); pdf.cell(45, 5, limpiar_texto(f" {siniestro_v}"), border=1)
+                                    pdf.set_font("Arial", 'B', 7); pdf.cell(20, 5, "VEHICULO", border=1, fill=True); pdf.set_font("Arial", '', 7); pdf.cell(50, 5, limpiar_texto(f" {marca_v} {modelo_v}")[:35], border=1)
 
-                            with tempfile.NamedTemporaryFile(delete=False, suffix=".pdf") as tmp:
-                                pdf.output(tmp.name)
-                                nombre_archivo = f"Remision_{folio_str_print.replace(' - ', '_')}_{siniestro_v}.pdf"
-                                with open(tmp.name, "rb") as f: pdf_bytes = f.read()
-                                pdfs_list.append({'folio': folio_str_print, 'siniestro': siniestro_v, 'bytes': pdf_bytes, 'nombre': nombre_archivo})
+                                    y_tabla = y_datos + 10; pdf.set_xy(x_offset, y_tabla); pdf.set_fill_color(0, 0, 0); pdf.set_text_color(255, 255, 255); pdf.set_font("Arial", 'B', 7)
+                                    pdf.cell(15, 6, "CANT", border=1, fill=True, align='C'); pdf.cell(120, 6, "DESCRIPCION", border=1, fill=True, align='C')
 
-                        st.session_state['pdfs_list'] = pdfs_list
-                        if avisos_unicos: st.session_state['avisos_remision'] = list(avisos_unicos)
+                                    y_item = y_tabla + 6; pdf.set_text_color(0, 0, 0); pdf.set_font("Arial", '', 7)
+                                    for _, row_rem in df_g.iterrows():
+                                        cant_v = str(row_rem.get(col_cant_univ, 1))
+                                        if not cant_v.strip() or cant_v == 'nan': cant_v = '1'
+                                        pdf.set_xy(x_offset, y_item); pdf.cell(15, 5, limpiar_texto(cant_v), border=1, align='C'); pdf.cell(120, 5, limpiar_texto(str(row_rem.get(col_desc_univ, '')))[:80], border=1)
+                                        y_item += 5
 
-                    st.toast("✅ ¡Bases actualizadas exitosamente en la nube!", icon="✅"); st.cache_data.clear(); st.rerun()
-                except Exception as e: st.error(f"❌ Error guardando: {e}")
+                                    if nota_rem_pdf:
+                                        y_nota = y_item + 4
+                                        pdf.set_fill_color(220, 220, 220); pdf.set_text_color(0, 0, 0); pdf.set_font("Arial", 'B', 7)
+                                        pdf.set_xy(x_offset, y_nota); pdf.cell(135, 5, " NOTAS / OBSERVACIONES", border=1, fill=True)
+                                        pdf.set_font("Arial", '', 7)
+                                        pdf.set_left_margin(x_offset)
+                                        pdf.set_xy(x_offset, y_nota + 5)
+                                        pdf.multi_cell(135, 4.2, limpiar_texto(nota_rem_pdf)[:420], border=1)
+                                        pdf.set_left_margin(10)
+
+                                    pdf.set_xy(x_offset, 192); pdf.set_font("Arial", 'I', 6); pdf.set_text_color(120, 120, 120); pdf.cell(135, 4, limpiar_texto(firma_digital), align='R')
+
+                                dibujar_bloque_remision(10)
+                                pdf.set_draw_color(180, 180, 180); pdf.line(148.5, 10, 148.5, 200); pdf.set_draw_color(0, 0, 0)
+                                dibujar_bloque_remision(152)
+
+                                with tempfile.NamedTemporaryFile(delete=False, suffix=".pdf") as tmp:
+                                    pdf.output(tmp.name)
+                                    nombre_archivo = f"Remision_{folio_str_print.replace(' - ', '_')}_{siniestro_v}.pdf"
+                                    with open(tmp.name, "rb") as f: pdf_bytes = f.read()
+                                    pdfs_list.append({'folio': folio_str_print, 'siniestro': siniestro_v, 'bytes': pdf_bytes, 'nombre': nombre_archivo})
+
+                            st.session_state['pdfs_list'] = pdfs_list
+                            if avisos_unicos: st.session_state['avisos_remision'] = list(avisos_unicos)
+
+                        st.toast("✅ ¡Bases actualizadas exitosamente en la nube!", icon="✅"); st.cache_data.clear(); st.rerun()
+                    except Exception as e: st.error(f"❌ Error guardando: {e}")

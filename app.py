@@ -8513,35 +8513,39 @@ elif vista_actual == "🛠️ Cuartel General":
                         vehiculo_homologado = " | ".join([p for p in [v_auto, v_ano, v_vin] if p and p not in ['NAN', 'NONE']])
                         cambios_a_guardar[k]['compra_vehiculo'] = vehiculo_homologado
 
-        for df_venc in [df_editado_venc, df_editado_atrasadas]:
-            if not df_venc.empty:
-                for _, row in df_venc.iterrows():
-                    k = generar_llave(row.get(col_id, ''), row.get(col_desc, ''))
-                    orig = originales.get(k, {'comentario': '', 'paqueteria': '', 'guia': '', 'estatus_db': ''})
+            for df_venc in [df_editado_venc, df_editado_atrasadas]:
+                if not df_venc.empty:
+                    for _, row in df_venc.iterrows():
+                        k = generar_llave(row.get(col_id, ''), row.get(col_desc, ''))
+                        orig = originales.get(k, {'comentario': '', 'paqueteria': '', 'guia': '', 'estatus_db': ''})
 
-                    nuevo_estatus = "CANCELADO" if row.get('Cancelar') else None
-                    comentario_actual = str(row.get(col_comentarios, '')).strip()
-                    if row.get('Pend_Envio'):
-                        if "[PEND. ENVÍO]" not in comentario_actual.upper() and "[PEND. ENVIO]" not in comentario_actual.upper():
-                            comentario_actual = f"[PEND. ENVÍO] {comentario_actual}".strip()
+                        def _limp_v(val):
+                            s = str(val).strip()
+                            return '' if s in ['None', 'nan', 'NaN', 'NAN', 'NaT'] else s
 
-                    paq_actual = str(row.get(col_paqueteria, '')).strip()
-                    guia_actual = str(row.get(col_guia, '')).strip()
-                    nueva_fecha = row.get('Nueva Fecha')
+                        nuevo_estatus = "CANCELADO" if row.get('Cancelar') else None
+                        comentario_actual = _limp_v(row.get(col_comentarios, ''))
+                        if row.get('Pend_Envio'):
+                            if "[PEND. ENVÍO]" not in comentario_actual.upper() and "[PEND. ENVIO]" not in comentario_actual.upper():
+                                comentario_actual = f"[PEND. ENVÍO] {comentario_actual}".strip()
 
-                    if pd.notnull(nueva_fecha) and str(nueva_fecha).strip() not in ['', 'NaT', 'None']:
-                        try: fecha_str = fmt_fecha_es_b10(nueva_fecha)
-                        except: fecha_str = str(nueva_fecha)
-                        cambios_a_guardar.setdefault(k, {})['vencimiento'] = fecha_str
-                        if not nuevo_estatus: nuevo_estatus = "EN PROCESAMIENTO"
+                        paq_actual = _limp_v(row.get(col_paqueteria, ''))
+                        guia_actual = _limp_v(row.get(col_guia, ''))
+                        nueva_fecha = row.get('Nueva Fecha')
 
-                    if nuevo_estatus and nuevo_estatus != orig['estatus_db']: cambios_a_guardar.setdefault(k, {})['estatus'] = nuevo_estatus
-                    if comentario_actual != orig['comentario']: cambios_a_guardar.setdefault(k, {})['comentario'] = comentario_actual
-                    if paq_actual != orig['paqueteria']: cambios_a_guardar.setdefault(k, {})['paqueteria'] = paq_actual
-                    if guia_actual != orig['guia']:
-                        cambios_a_guardar.setdefault(k, {})['guia'] = guia_actual
-                        if guia_actual not in ['', 'nan', 'None', 'NAN']:
-                            cambios_bd_compras.setdefault(k, {})['recibido'] = 'SI'
+                        if pd.notnull(nueva_fecha) and str(nueva_fecha).strip() not in ['', 'NaT', 'None']:
+                            try: fecha_str = fmt_fecha_es_b10(nueva_fecha)
+                            except: fecha_str = str(nueva_fecha)
+                            cambios_a_guardar.setdefault(k, {})['vencimiento'] = fecha_str
+                            if not nuevo_estatus: nuevo_estatus = "EN PROCESAMIENTO"
+
+                        if nuevo_estatus and nuevo_estatus != orig['estatus_db']: cambios_a_guardar.setdefault(k, {})['estatus'] = nuevo_estatus
+                        if comentario_actual != orig['comentario']: cambios_a_guardar.setdefault(k, {})['comentario'] = comentario_actual
+                        if paq_actual != orig['paqueteria']: cambios_a_guardar.setdefault(k, {})['paqueteria'] = paq_actual
+                        if guia_actual != orig['guia']:
+                            cambios_a_guardar.setdefault(k, {})['guia'] = guia_actual
+                            if guia_actual:
+                                cambios_bd_compras.setdefault(k, {})['recibido'] = 'SI'
 
             # --- INICIO DEL BLOQUE A REEMPLAZAR 1 ---
             if 'df_editado_rec' in locals() and not df_editado_rec.empty:

@@ -123,9 +123,11 @@ def normalizar_pieza_para_match(desc_raw):
             out.append(p_s)
     return re.sub(r'\s+', ' ', " ".join(out)).strip()
 
-def conectar_sheets(archivo_cred='credentials.json'):
+def conectar_sheets(archivo_cred=None):
     scopes = ['https://www.googleapis.com/auth/spreadsheets', 'https://www.googleapis.com/auth/drive']
-    ruta_c = archivo_cred if os.path.exists(archivo_cred) else 'credentials.json'
+    env_cred = os.environ.get("PMR_CREDS_FILE", "").strip()
+    candidatos = [c for c in [archivo_cred, env_cred, "credentials.json"] if c]
+    ruta_c = next((c for c in candidatos if os.path.exists(c)), "credentials.json")
     credenciales = Credentials.from_service_account_file(ruta_c, scopes=scopes)
     cliente = gspread.authorize(credenciales)
     return cliente.open_by_key(SHEET_ID)
@@ -723,14 +725,25 @@ def obtener_ws_cotizaciones(doc):
     return ws
 
 def abrir_menu_cotizaciones(page):
+    # 1. Enlace exacto 'Cotizaciones' del menú lateral (evita 'Cotizaciones contestadas' o 'Por Cotizacion')
     for f in page.frames:
         try:
-            loc = f.locator("a:text-is('Cotizaciones'), a:has-text('Cotizaciones')").first
+            loc = f.locator("xpath=//a[normalize-space()='Cotizaciones']").first
             if loc.count() > 0:
                 loc.click(timeout=6000)
                 return True
         except Exception:
             pass
+    # 2. Panel inicial login_action.do ('Cotizaciones : 13')
+    for f in [page.main_frame] + page.frames:
+        try:
+            loc_res = f.locator("a:has-text('Cotizaciones :'), td:has-text('Cotizaciones :')").first
+            if loc_res.count() > 0:
+                loc_res.click(timeout=6000)
+                return True
+        except Exception:
+            pass
+    # 3. Respaldo directo por función JS del portal
     for f in [page.main_frame] + page.frames:
         try:
             if f.evaluate("() => typeof submitForm === 'function'"):
@@ -739,6 +752,68 @@ def abrir_menu_cotizaciones(page):
         except Exception:
             pass
     return False
+
+def iniciar_sesion_y_abrir_bandeja(page, cfg):
+    page.goto(PORTAL_URL, timeout=45000, wait_until="domcontentloaded")
+    page.wait_for_selector("input[type='password']", timeout=15000)
+    page.fill("input[name='userName'], input#userName, input[type='text']", cfg["MULTI_USER"])
+    page.fill("input[type='password']", cfg["MULTI_PASS"])
+    page.click("input[name='Aceptar'], input[value='Aceptar'], button:has-text('Aceptar'), input[type='submit']")
+    try:
+        page.wait_for_load_state("networkidle", timeout=15000)
+    except Exception:
+        pass
+    time.sleep(2.0)
+
+    if page.locator("input[type='password']").count() > 0 and page.locator("input[type='password']").first.is_visible():
+        print(f"❌ No se pudo iniciar sesión en Multiasistencia (URL: {page.url}). Revisa usuario/contraseña.")
+        return page.main_frame, []
+
+    frame = page.main_frame
+    lista_siniestros = []
+    for intento in range(1, 3):
+        abrir_menu_cotizaciones(page)
+        try:
+            page.wait_for_load_state("networkidle", timeout=12000)
+        except Exception:
+            pass
+        time.sleep(2.0)
+
+        frame = obtener_frame_derecho(page, espera_seg=12)
+        try:
+            frame.wait_for_selector("a.cvi, td:has-text('No existen Cotizaciones Abiertas')", timeout=15000)
+        except Exception:
+            pass
+
+        enlaces_txt = frame.locator("a.cvi").all_inner_texts()
+        if not enlaces_txt:
+            for cand in page.frames:
+                try:
+                    t_cand = cand.locator("a.cvi").all_inner_texts()
+                    if t_cand:
+                        frame = cand
+                        enlaces_txt = t_cand
+                        break
+                except Exception:
+                    pass
+
+        vistos = set()
+        for t in enlaces_txt:
+            s_clean = t.strip()
+            if len(s_clean) >= 5 and s_clean not in vistos:
+                vistos.add(s_clean)
+                lista_siniestros.append(s_clean)
+
+        if lista_siniestros:
+            break
+        if intento == 1:
+            print("   ⏳ Bandeja sin enlaces en el primer intento; reintentando abrir Cotizaciones...")
+
+    if not lista_siniestros:
+        nombres_f = [f"{fr.name or 'main'}:{fr.url}" for fr in page.frames]
+        print(f"   🔎 Diagnóstico portal -> URL: {page.url} | Frames: {nombres_f}")
+
+    return frame, lista_siniestros
 
 def regresar_a_lista_siniestros(page, frame):
     try:
@@ -831,18 +906,7 @@ def ejecutar_extraccion_cotizaciones(modo_headless=True):
 
         try:
             print(f"-> Conectando a Multiasistencia con usuario {cfg['MULTI_USER']}...")
-            page.goto(PORTAL_URL, timeout=45000)
-            page.fill("input[type='text']", cfg["MULTI_USER"])
-            page.fill("input[type='password']", cfg["MULTI_PASS"])
-            page.click("input[value='Aceptar'], button:has-text('Aceptar'), input[type='submit']")
-            time.sleep(3)
-
-            abrir_menu_cotizaciones(page)
-            time.sleep(3.5)
-
-            frame = obtener_frame_derecho(page, espera_seg=12)
-            enlaces_txt = frame.locator("a.cvi").all_inner_texts()
-            lista_siniestros = [t.strip() for t in enlaces_txt if len(t.strip()) >= 5]
+            frame, lista_siniestros = iniciar_sesion_y_abrir_bandeja(page, cfg)
             print(f"-> Siniestros activos en bandeja del portal: {len(lista_siniestros)}")
 
             activos_set = set(lista_siniestros)
@@ -1211,14 +1275,7 @@ def ejecutar_envio_cotizaciones(modo_headless=True):
         page.on("dialog", manejar_dialogo)
 
         try:
-            page.goto(PORTAL_URL, timeout=45000)
-            page.fill("input[type='text']", cfg["MULTI_USER"])
-            page.fill("input[type='password']", cfg["MULTI_PASS"])
-            page.click("input[value='Aceptar'], button:has-text('Aceptar'), input[type='submit']")
-            time.sleep(3)
-
-            abrir_menu_cotizaciones(page)
-            time.sleep(3.5)
+            frame, _ = iniciar_sesion_y_abrir_bandeja(page, cfg)
 
             for sin, dict_partidas in por_enviar.items():
                 try:

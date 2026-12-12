@@ -1388,11 +1388,19 @@ def extraer_fotos_siniestro_multi(siniestro_objetivo, modo_headless=True):
                 print(f"⚠️ No se encontró el botón 'Fotos' en el siniestro {sin_obj}.")
                 return
 
-            with ctx.expect_page(timeout=15000) as popup_info:
+            with ctx.expect_page(timeout=20000) as popup_info:
                 btn_fotos.click()
             popup = popup_info.value
-            popup.wait_for_load_state("domcontentloaded", timeout=15000)
-            time.sleep(2.0)
+            print("-> Ventana de fotos abierta. Esperando a que el portal descomprima y cargue las imágenes (hasta 60s)...")
+            try:
+                popup.wait_for_selector(
+                    "a[data-toggle='lightbox'], img.img-thumb-250, img[src*='temp/'], h3:has-text('Fotos del Siniestro')",
+                    timeout=60000
+                )
+                popup.wait_for_load_state("domcontentloaded", timeout=15000)
+                time.sleep(1.5)
+            except Exception as e_wait:
+                print(f"⚠️ El portal tardó más de 60s o no mostró fotos ({e_wait}). URL actual: {popup.url}")
 
             rutas_img = popup.evaluate("""
                 () => {

@@ -3363,14 +3363,6 @@ with col_btn_dir:
     if st.button("📖 Directorio", use_container_width=True):
         abrir_directorio()
 
-with col_btn_fot:
-    if st.button("📸 Fotos", help="Extraer y descargar fotografías de pedidos GNP Inpart", use_container_width=True):
-        st.session_state.pop('fotos_gnp_carpeta', None)
-        st.session_state.pop('fotos_gnp_pedido', None)
-        st.session_state.pop('fotos_gnp_log', None)
-        abrir_visor_fotos_inpart()
-
-
 import urllib.parse
 usr_q_bar = urllib.parse.quote(str(st.session_state.get('usuario_actual', '')))
 

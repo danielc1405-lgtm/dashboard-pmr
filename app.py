@@ -8084,9 +8084,9 @@ elif vista_actual == "🛠️ Cuartel General":
                     env_dep["PYTHONIOENCODING"] = "utf-8"
                     res_dep = subprocess.run(
                         [sys.executable, "-u", "cotizador_multiasistencia.py", "--depurar", arg_vis_cot],
-                        capture_output=True, text=True, env=env_dep, encoding="utf-8", errors="replace"
+                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env_dep, encoding="utf-8", errors="replace"
                     )
-                    st.session_state["log_cotizador_ai"] = res_dep.stdout
+                    st.session_state["log_cotizador_ai"] = res_dep.stdout or f"⚠️ Sin salida (código {res_dep.returncode})."
                     leer_cotizaciones_cache.clear()
                 finally:
                     if os.path.exists("credentials.json"):

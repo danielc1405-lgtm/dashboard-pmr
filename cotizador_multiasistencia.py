@@ -1597,9 +1597,92 @@ def extraer_fotos_siniestro_multi(siniestro_objetivo, modo_headless=True):
             except Exception:
                 pass
 
+def depurar_cotizaciones_cerradas(modo_headless=True):
+    print("=== DEPURANDO COTIZACIONES CERRADAS EN PORTAL ===")
+    modo_headless = verificar_headless_seguro(modo_headless)
+
+    try:
+        doc = conectar_sheets()
+        cfg = cargar_configuracion_y_exclusiones(doc)
+        ws_cot = obtener_ws_cotizaciones(doc)
+        datos = ws_cot.get_all_values()
+        if len(datos) <= 1:
+            print("ℹ️ BD_COTIZACIONES está vacía.")
+            return
+    except Exception as e_sh:
+        print(f"❌ [ERROR GOOGLE SHEETS]: {e_sh}")
+        return
+
+    headers = [str(h).strip() for h in datos[0]]
+    idx_sin = headers.index("Siniestro")
+    idx_est = headers.index("Estatus_Cotizacion")
+
+    activos_set = set()
+    with sync_playwright() as p:
+        browser = p.chromium.launch(headless=modo_headless, args=["--no-sandbox"])
+        ctx = browser.new_context(
+            user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+            viewport={"width": 1366, "height": 900},
+            locale="es-MX"
+        )
+        page = ctx.new_page()
+        page.on("dialog", lambda d: d.accept())
+
+        try:
+            page.goto(PORTAL_URL, timeout=45000)
+            page.fill("input[type='text']", cfg["MULTI_USER"])
+            page.fill("input[type='password']", cfg["MULTI_PASS"])
+            page.click("input[value='Aceptar'], button:has-text('Aceptar'), input[type='submit']")
+            time.sleep(2.5)
+
+            abrir_menu_cotizaciones(page)
+            time.sleep(2.0)
+
+            frame = obtener_frame_derecho(page, espera_seg=12)
+            try:
+                frame.wait_for_selector("a.cvi", timeout=15000)
+            except Exception:
+                pass
+
+            enlaces_txt = frame.locator("a.cvi").all_inner_texts()
+            activos_set = {t.strip() for t in enlaces_txt if len(t.strip()) >= 5}
+            print(f"-> Siniestros activos detectados en portal: {len(activos_set)}")
+        except Exception as e_dep:
+            print(f"❌ Error consultando bandeja: {e_dep}")
+            return
+        finally:
+            browser.close()
+
+    if not activos_set:
+        print("⚠️ No se detectaron siniestros en bandeja (o falló la carga); se omite depuración por seguridad.")
+        return
+
+    celdas_arch = []
+    siniestros_archivados = set()
+    for r_num, r in enumerate(datos[1:], start=2):
+        if len(r) > max(idx_sin, idx_est):
+            est_r = str(r[idx_est]).strip().upper()
+            sin_r = str(r[idx_sin]).strip()
+            if est_r == "PENDIENTE" and sin_r and sin_r not in activos_set:
+                celdas_arch.append(gspread.Cell(row=r_num, col=idx_est + 1, value="HISTORIAL / CERRADA"))
+                siniestros_archivados.add(sin_r)
+
+    if celdas_arch:
+        ws_cot.update_cells(celdas_arch, value_input_option='USER_ENTERED')
+        import shutil
+        for s_arc in siniestros_archivados:
+            carpeta_limp = os.path.join("fotos_multi_tmp", re.sub(r'[^A-Za-z0-9_\-]', '_', s_arc))
+            if os.path.isdir(carpeta_limp):
+                shutil.rmtree(carpeta_limp, ignore_errors=True)
+        print(f"🧹 Listo: se archivaron {len(siniestros_archivados)} siniestro(s) ({len(celdas_arch)} partidas) que ya no están en el portal.")
+    else:
+        print("✅ Todo al día: todos tus siniestros pendientes siguen activos en el portal.")
+
 if __name__ == "__main__":
     oculto = False if "--visual" in sys.argv else True
-    if "--fotos-lote" in sys.argv:
+    if "--depurar" in sys.argv:
+        depurar_cotizaciones_cerradas(modo_headless=oculto)
+    elif "--fotos-lote" in sys.argv:
         extraer_fotos_lote_multi(modo_headless=oculto)
     elif "--fotos" in sys.argv:
         idx_f = sys.argv.index("--fotos")

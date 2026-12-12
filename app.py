@@ -8011,8 +8011,8 @@ elif vista_actual == "🛠️ Cuartel General":
         btn_run_ext = col_btn_ext.button("🔎 1. Extraer Nuevas Cotizaciones", type="primary", use_container_width=True)
         btn_run_env = col_btn_env.button("🚀 2. Guardar y Enviar Validadas al Portal", type="primary", use_container_width=True)
 
-        # Botones secundarios (Reporte PDF y Limpieza de Evidencias)
-        col_btn_pdf, col_btn_ref_c, col_btn_limp = st.columns([1.5, 1.0, 1.5], vertical_alignment="center")
+        # Botones secundarios (Reporte PDF, Refrescar, Depurar Cerradas y Limpieza de Evidencias)
+        col_btn_pdf, col_btn_ref_c, col_btn_dep, col_btn_limp = st.columns([1.3, 0.9, 1.3, 1.1], vertical_alignment="center")
         
         if col_btn_pdf.button("📄 Descargar Reporte PDF", use_container_width=True):
             try:
@@ -8072,6 +8072,25 @@ elif vista_actual == "🛠️ Cuartel General":
 
         if col_btn_ref_c.button("🔄 Refrescar", use_container_width=True):
             leer_cotizaciones_cache.clear()
+            st.rerun()
+
+        if col_btn_dep.button("🧹 Depurar Cerradas", use_container_width=True, key="btn_depurar_cot_multi"):
+            with st.spinner("Revisando bandeja del portal para archivar cotizaciones cerradas..."):
+                try:
+                    with open("credentials.json", "w", encoding="utf-8") as f:
+                        f.write(st.secrets["google_credentials"])
+                    subprocess.run([sys.executable, "-m", "playwright", "install", "chromium"], check=False)
+                    env_dep = os.environ.copy()
+                    env_dep["PYTHONIOENCODING"] = "utf-8"
+                    res_dep = subprocess.run(
+                        [sys.executable, "-u", "cotizador_multiasistencia.py", "--depurar", arg_vis_cot],
+                        capture_output=True, text=True, env=env_dep, encoding="utf-8", errors="replace"
+                    )
+                    st.session_state["log_cotizador_ai"] = res_dep.stdout
+                    leer_cotizaciones_cache.clear()
+                finally:
+                    if os.path.exists("credentials.json"):
+                        os.remove("credentials.json")
             st.rerun()
 
         if os.path.exists("evidencia_antes_grabar.png") or os.path.exists("evidencia_despues_grabar.png"):

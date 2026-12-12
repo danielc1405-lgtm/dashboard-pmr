@@ -3358,6 +3358,649 @@ def abrir_visor_fotos_inpart():
                 with st.expander("Ver bitácora técnica"):
                     st.code(st.session_state['fotos_gnp_log'])
 
+# ==============================================================================
+# === MODO VENTANA INDEPENDIENTE DE COTIZACIONES (?vista=cotizador) ===
+# ==============================================================================
+if st.query_params.get("vista") == "cotizador":
+    import io
+    import math
+    import random
+    import subprocess
+    import sys
+    import urllib.parse
+    import zipfile
+
+    st.markdown("""
+        <style>
+        div[data-testid="stHorizontalBlock"]:has([data-testid="stImage"]):has([data-testid="stRadio"]) {
+            display: none !important;
+        }
+        .block-container,
+        div[data-testid="stMainBlockContainer"],
+        div[data-testid="stAppViewBlockContainer"] {
+            padding-top: 1.0rem !important;
+            padding-bottom: 1.8rem !important;
+        }
+        </style>
+    """, unsafe_allow_html=True)
+
+    st.markdown("### ⚡ Cotizaciones")
+    tab_cot_multi, tab_cot_gnp = st.tabs(["🔵 Multiasistencias", "🟠 GNP"])
+
+    # =========================================================================
+    # PESTAÑA 1: MULTIASISTENCIAS
+    # =========================================================================
+    with tab_cot_multi:
+        st.caption("1️⃣ Extrae cotizaciones activas • 2️⃣ Edita precios/orígenes con calma en la tabla • 3️⃣ Guarda o Envía al Portal.")
+
+        @st.cache_data(ttl=180)
+        def leer_cotizaciones_win_cache():
+            doc_c = init_connection()
+            ws_c = doc_c.worksheet("BD_COTIZACIONES")
+            return ws_c.get_all_values()
+
+        def _parse_dt_cot(val):
+            if pd.isna(val) or str(val).strip() == '':
+                return pd.NaT
+            val_str = str(val).lower().replace('-', '/')
+            if val_str.replace('.', '', 1).isdigit():
+                v_num = float(val_str)
+                if v_num > 30000:
+                    return pd.to_datetime('1899-12-30') + pd.to_timedelta(v_num, unit='D')
+            meses_map = {'ene': '01', 'feb': '02', 'mar': '03', 'abr': '04', 'may': '05', 'jun': '06', 'jul': '07', 'ago': '08', 'sep': '09', 'oct': '10', 'nov': '11', 'dic': '12'}
+            for m_es, m_num in meses_map.items():
+                if m_es in val_str:
+                    val_str = val_str.replace(m_es, m_num)
+                    break
+            try:
+                return pd.to_datetime(val_str, dayfirst=True, errors='coerce')
+            except Exception:
+                return pd.NaT
+
+        # Cargar datos primero para alimentar contadores y filtros de la barra superior
+        try:
+            datos_cot_ui = leer_cotizaciones_win_cache()
+            df_cot_ui = pd.DataFrame(datos_cot_ui[1:], columns=[str(h).strip() for h in datos_cot_ui[0]]) if len(datos_cot_ui) > 1 else pd.DataFrame()
+        except Exception:
+            datos_cot_ui = []
+            df_cot_ui = pd.DataFrame()
+
+        df_pend_cot = pd.DataFrame()
+        df_hist_cot = pd.DataFrame()
+        marcas_disp = []
+        mapa_etiquetas_sin = {"Todos": "📋 Todos los Siniestros Pendientes (0)"}
+        n_val_guardadas = 0
+
+        if not df_cot_ui.empty and 'Estatus_Cotizacion' in df_cot_ui.columns:
+            df_cot_ui['_GS_Row'] = df_cot_ui.index + 2
+            df_cot_ui = df_cot_ui.drop_duplicates(subset=['Siniestro', 'Partida_Idx'], keep='last').copy()
+
+            # Archivar automáticamente en Historial las cotizaciones cuya Fecha_Fin ya venció
+            if 'Fecha_Fin' in df_cot_ui.columns:
+                hoy_cot_dt = pd.to_datetime(datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=-6))).date())
+                fechas_fin_dt = df_cot_ui['Fecha_Fin'].apply(_parse_dt_cot)
+                mask_vencidas_cot = (df_cot_ui['Estatus_Cotizacion'].astype(str).str.upper() == 'PENDIENTE') & fechas_fin_dt.notna() & (fechas_fin_dt < hoy_cot_dt)
+                if mask_vencidas_cot.any():
+                    try:
+                        doc_arch = init_connection()
+                        ws_arch = doc_arch.worksheet("BD_COTIZACIONES")
+                        idx_est_col = [str(h).strip() for h in datos_cot_ui[0]].index("Estatus_Cotizacion") + 1
+                        celdas_arch = [
+                            gspread.Cell(row=int(r_gs), col=idx_est_col, value="HISTORIAL / CERRADA")
+                            for r_gs in df_cot_ui.loc[mask_vencidas_cot, '_GS_Row']
+                        ]
+                        if celdas_arch:
+                            ws_arch.update_cells(celdas_arch, value_input_option='USER_ENTERED')
+                            leer_cotizaciones_win_cache.clear()
+                            df_cot_ui.loc[mask_vencidas_cot, 'Estatus_Cotizacion'] = "HISTORIAL / CERRADA"
+                    except Exception:
+                        pass
+
+            df_pend_cot = df_cot_ui[df_cot_ui['Estatus_Cotizacion'].astype(str).str.upper() == 'PENDIENTE'].copy()
+            df_hist_cot = df_cot_ui[df_cot_ui['Estatus_Cotizacion'].astype(str).str.upper() != 'PENDIENTE'].copy()
+
+            if not df_pend_cot.empty:
+                for col_num in ['Precio_Original', 'Precio_No_Original', 'Precio_Generica', 'Precio_Historial', 'Flete_Estimado', 'Costo_Base', 'Margen_Pct', 'Precio_Sugerido', 'Precio_Libre', 'Precio_Final_Enviar']:
+                    if col_num in df_pend_cot.columns:
+                        df_pend_cot[col_num] = pd.to_numeric(df_pend_cot[col_num].astype(str).str.replace('$', '').str.replace(',', ''), errors='coerce').fillna(0.0)
+
+                df_pend_cot['Validar_Bool'] = df_pend_cot['Validar_Envio'].astype(str).str.upper().isin(['TRUE', 'SI', '1', 'VERDADERO'])
+                n_val_guardadas = int(df_pend_cot['Validar_Bool'].sum())
+
+                if 'Marca' in df_pend_cot.columns:
+                    df_pend_cot['_Marca_Grp'] = (
+                        df_pend_cot['Marca'].fillna('').astype(str).str.strip().str.upper()
+                        .replace({'': 'SIN MARCA', 'NAN': 'SIN MARCA', 'NONE': 'SIN MARCA'})
+                    )
+                else:
+                    df_pend_cot['_Marca_Grp'] = 'SIN MARCA'
+
+                marcas_disp = sorted(df_pend_cot['_Marca_Grp'].unique().tolist())
+                mapa_etiquetas_sin = {"Todos": f"📋 Todos los Siniestros Pendientes ({df_pend_cot['Siniestro'].nunique()})"}
+                for sin_k, grp_s in df_pend_cot.groupby('Siniestro', sort=False):
+                    r0 = grp_s.iloc[0]
+                    marca_s = str(r0.get('Marca', '')).strip()
+                    veh_s = str(r0.get('Vehiculo', '')).strip()
+                    auto_str = veh_s if veh_s.upper().startswith(marca_s.upper()) else f"{marca_s} {veh_s}".strip()
+                    ano_s = str(r0.get('Modelo_Ano', '')).strip()
+                    tal_s = str(r0.get('Taller', '')).strip()
+                    mapa_etiquetas_sin[sin_k] = f"{sin_k} | {auto_str} {ano_s} — {tal_s}".strip()
+
+        # FILA 1: Botones principales (único botón de envío) + Vista Chrome
+        col_btn_ext, col_btn_env, col_modo_cot = st.columns([1.4, 1.6, 1.2], vertical_alignment="center")
+        with col_modo_cot:
+            modo_bot_cot = st.radio("Vista Chrome:", ["Oculto (Rápido)", "Visual (PC Local)"], horizontal=True, key="win_rad_modo_cot")
+        arg_vis_cot = "--oculto" if "Oculto" in modo_bot_cot else "--visual"
+
+        btn_run_ext = col_btn_ext.button("🔎 1. Extraer Nuevas Cotizaciones", type="primary", use_container_width=True, key="win_btn_ext_m")
+        lbl_env_top = f"🚀 2. Enviar Validadas al Portal ({n_val_guardadas})" if n_val_guardadas > 0 else "🚀 2. Enviar Validadas al Portal"
+        btn_run_env = col_btn_env.button(lbl_env_top, type="primary", use_container_width=True, key="win_btn_env_m")
+
+        # FILA 2 (MISMA LÍNEA): Botones secundarios a la izquierda + Filtros Marca/Siniestro a la derecha
+        c_pdf, c_ref, c_dep, c_f_mar, c_f_sin = st.columns([0.9, 0.75, 0.95, 1.15, 1.75], vertical_alignment="bottom")
+        btn_pdf_m = c_pdf.button("📄 Reporte PDF", use_container_width=True, key="win_btn_pdf_m")
+        btn_ref_m = c_ref.button("🔄 Refrescar", use_container_width=True, key="win_btn_ref_m")
+        btn_dep_m = c_dep.button("🧹 Depurar Cerradas", use_container_width=True, key="win_btn_dep_m")
+        with c_f_mar:
+            marcas_sel = st.multiselect(
+                "🏷️ Filtrar por Marca:",
+                options=marcas_disp,
+                default=[],
+                placeholder="Todas las marcas...",
+                disabled=df_pend_cot.empty,
+                key="win_ms_marca_cot"
+            )
+        with c_f_sin:
+            sin_cot_sel = st.selectbox(
+                "🚗 Ir a un Siniestro específico (Opcional):",
+                options=list(mapa_etiquetas_sin.keys()),
+                format_func=lambda x: mapa_etiquetas_sin.get(x, x),
+                disabled=df_pend_cot.empty,
+                key="win_sel_sin_cot"
+            )
+
+        if btn_ref_m:
+            leer_cotizaciones_win_cache.clear()
+            st.rerun()
+
+        if btn_dep_m:
+            with st.spinner("Revisando bandeja del portal para archivar cotizaciones cerradas..."):
+                try:
+                    with open("credentials.json", "w", encoding="utf-8") as f:
+                        f.write(st.secrets["google_credentials"])
+                    subprocess.run([sys.executable, "-m", "playwright", "install", "chromium"], check=False)
+                    env_dep = os.environ.copy()
+                    env_dep["PYTHONIOENCODING"] = "utf-8"
+                    res_dep = subprocess.run(
+                        [sys.executable, "-u", "cotizador_multiasistencia.py", "--depurar", arg_vis_cot],
+                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env_dep, encoding="utf-8", errors="replace"
+                    )
+                    st.session_state["log_cotizador_ai"] = res_dep.stdout or f"⚠️ Sin salida (código {res_dep.returncode})."
+                    leer_cotizaciones_win_cache.clear()
+                finally:
+                    if os.path.exists("credentials.json"):
+                        os.remove("credentials.json")
+            st.rerun()
+
+        if btn_pdf_m:
+            try:
+                if not df_pend_cot.empty:
+                    pdf_rep = FPDF(orientation='L', unit='mm', format='A4')
+                    pdf_rep.set_auto_page_break(auto=True, margin=10)
+                    pdf_rep.add_page()
+                    pdf_rep.set_font("Arial", 'B', 12)
+                    pdf_rep.cell(0, 8, "REPORTE DE COTIZACIONES PENDIENTES - PMR HUB AI", ln=True, align='C')
+                    pdf_rep.set_font("Arial", '', 8)
+                    pdf_rep.cell(0, 5, f"Fecha de emision: {datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=-6))).strftime('%d/%m/%Y')}", ln=True, align='C')
+                    pdf_rep.ln(4)
+
+                    pdf_rep.set_fill_color(0, 51, 102)
+                    pdf_rep.set_text_color(255, 255, 255)
+                    pdf_rep.set_font("Arial", 'B', 8)
+                    headers_p_pdf = ['Siniestro', 'Taller', 'Vehiculo', 'Pieza', 'Origen', 'Costo', 'Flete', 'Final']
+                    widths_pdf = [25, 45, 55, 75, 22, 18, 18, 22]
+                    for h_i, h_t in enumerate(headers_p_pdf):
+                        pdf_rep.cell(widths_pdf[h_i], 6, h_t, border=1, fill=True, align='C')
+                    pdf_rep.ln()
+
+                    pdf_rep.set_text_color(0, 0, 0)
+                    pdf_rep.set_font("Arial", '', 7)
+                    for _, rp in df_pend_cot.iterrows():
+                        pdf_rep.cell(widths_pdf[0], 5, str(rp.get('Siniestro', ''))[:15], border=1)
+                        pdf_rep.cell(widths_pdf[1], 5, str(rp.get('Taller', ''))[:30], border=1)
+                        pdf_rep.cell(widths_pdf[2], 5, f"{rp.get('Marca', '')} {rp.get('Vehiculo', '')}"[:35], border=1)
+                        pdf_rep.cell(widths_pdf[3], 5, str(rp.get('Descripcion_Portal', ''))[:45], border=1)
+                        pdf_rep.cell(widths_pdf[4], 5, str(rp.get('Origen_Portal', ''))[:12], border=1, align='C')
+                        pdf_rep.cell(widths_pdf[5], 5, f"${float(rp.get('Costo_Base', 0) or 0):,.0f}", border=1, align='R')
+                        pdf_rep.cell(widths_pdf[6], 5, f"${float(rp.get('Flete_Estimado', 0) or 0):,.0f}", border=1, align='R')
+                        pdf_rep.cell(widths_pdf[7], 5, f"${float(rp.get('Precio_Final_Enviar', 0) or 0):,.0f}", border=1, align='R')
+                        pdf_rep.ln()
+
+                    with tempfile.NamedTemporaryFile(delete=False, suffix=".pdf") as tmp_p:
+                        pdf_rep.output(tmp_p.name)
+                        with open(tmp_p.name, "rb") as f_p:
+                            pdf_b_rep = f_p.read()
+                    st.download_button(
+                        label="📥 Descargar PDF Generado",
+                        data=pdf_b_rep,
+                        file_name=f"Reporte_Cotizaciones_{datetime.datetime.now().strftime('%d%m%Y')}.pdf",
+                        mime="application/pdf",
+                        type="primary",
+                        key="win_dl_pdf_cot"
+                    )
+                else:
+                    st.warning("No hay cotizaciones pendientes para generar el PDF.")
+            except Exception as e_pdf:
+                st.error(f"Error generando PDF: {e_pdf}")
+
+        # FILA 3: Visor de Fotos bajo demanda + Tablas de cotización
+        if not df_pend_cot.empty:
+            c_ft1, c_ft2 = st.columns([2.4, 1.0], vertical_alignment="bottom")
+            with c_ft1:
+                opciones_fotos_m = [k for k in mapa_etiquetas_sin.keys() if k != "Todos"]
+                idx_def_ft = opciones_fotos_m.index(sin_cot_sel) if sin_cot_sel in opciones_fotos_m else 0
+                sin_foto_m = st.selectbox(
+                    "📸 Siniestro para consultar fotos en portal:",
+                    options=opciones_fotos_m,
+                    index=idx_def_ft,
+                    format_func=lambda x: mapa_etiquetas_sin.get(x, x),
+                    key="win_sel_foto_multi"
+                )
+            with c_ft2:
+                btn_traer_fotos_m = st.button("📸 Extraer / Ver Fotos", use_container_width=True, key="win_btn_fotos_multi")
+
+            if btn_traer_fotos_m and sin_foto_m:
+                carpeta_chk_ui = os.path.join("fotos_multi_tmp", re.sub(r'[^A-Za-z0-9_\-]', '_', str(sin_foto_m)))
+                fotos_en_cache = os.path.isdir(carpeta_chk_ui) and any(
+                    fn.lower().endswith((".jpg", ".jpeg", ".png", ".webp")) for fn in os.listdir(carpeta_chk_ui)
+                )
+                if fotos_en_cache:
+                    st.session_state["sin_fotos_multi_activo"] = str(sin_foto_m)
+                else:
+                    with st.spinner(f"Descargando fotos de {sin_foto_m} desde Multiasistencia..."):
+                        try:
+                            with open("credentials.json", "w", encoding="utf-8") as f:
+                                f.write(st.secrets["google_credentials"])
+                            subprocess.run([sys.executable, "-m", "playwright", "install", "chromium"], check=False)
+                            env_ft = os.environ.copy()
+                            env_ft["PYTHONIOENCODING"] = "utf-8"
+                            res_ft = subprocess.run(
+                                [sys.executable, "-u", "cotizador_multiasistencia.py", "--fotos", str(sin_foto_m), arg_vis_cot],
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env_ft, encoding="utf-8", errors="replace"
+                            )
+                            st.session_state["log_cotizador_ai"] = res_ft.stdout
+                            st.session_state["sin_fotos_multi_activo"] = str(sin_foto_m)
+                        finally:
+                            if os.path.exists("credentials.json"):
+                                os.remove("credentials.json")
+
+            sin_ft_mostrar = st.session_state.get("sin_fotos_multi_activo")
+            if sin_ft_mostrar:
+                carpeta_ft_m = os.path.join("fotos_multi_tmp", re.sub(r'[^A-Za-z0-9_\-]', '_', sin_ft_mostrar))
+                archivos_ft_m = sorted([
+                    os.path.join(carpeta_ft_m, fn) for fn in os.listdir(carpeta_ft_m)
+                    if fn.lower().endswith((".jpg", ".jpeg", ".png", ".webp"))
+                ]) if os.path.isdir(carpeta_ft_m) else []
+
+                with st.expander(f"🖼️ Galería de Fotos — Siniestro {sin_ft_mostrar} ({len(archivos_ft_m)} foto(s))", expanded=True):
+                    if archivos_ft_m:
+                        buf_zip_m = io.BytesIO()
+                        with zipfile.ZipFile(buf_zip_m, "w", zipfile.ZIP_DEFLATED) as zf:
+                            for r_img in archivos_ft_m:
+                                zf.write(r_img, arcname=os.path.basename(r_img))
+                        c_z1, c_z2 = st.columns([1.5, 1.0])
+                        c_z1.download_button(
+                            label=f"📦 Descargar ZIP ({len(archivos_ft_m)} fotos)",
+                            data=buf_zip_m.getvalue(),
+                            file_name=f"Fotos_Multi_{sin_ft_mostrar}.zip",
+                            mime="application/zip",
+                            type="primary",
+                            use_container_width=True,
+                            key=f"win_dl_zip_multi_{sin_ft_mostrar}"
+                        )
+                        if c_z2.button("❌ Cerrar Galería", use_container_width=True, key="win_btn_cerrar_gal_m"):
+                            st.session_state.pop("sin_fotos_multi_activo", None)
+                            st.rerun()
+
+                        cols_gal = st.columns(3)
+                        for i_img, ruta_img in enumerate(archivos_ft_m):
+                            cols_gal[i_img % 3].image(ruta_img, caption=os.path.basename(ruta_img), use_container_width=True)
+                    else:
+                        st.warning(f"No se encontraron fotos descargadas para {sin_ft_mostrar}. Revisa la bitácora del robot abajo.")
+
+            df_vista_cot = df_pend_cot.copy()
+            if marcas_sel:
+                df_vista_cot = df_vista_cot[df_vista_cot['_Marca_Grp'].isin(marcas_sel)].copy()
+            if sin_cot_sel != "Todos":
+                df_vista_cot = df_vista_cot[df_vista_cot['Siniestro'] == sin_cot_sel].copy()
+
+            if df_vista_cot.empty:
+                st.warning("No hay cotizaciones pendientes que coincidan con los filtros seleccionados.")
+            else:
+                def construir_celdas_precio_link_win(row):
+                    q_raw = str(row.get('Busqueda_Sugerida', row.get('Descripcion_Portal', ''))).strip().upper()
+                    marca_r = str(row.get('Marca', '')).strip().upper()
+                    vin_r = str(row.get('VIN', '')).strip()
+
+                    q_radec = q_raw.replace("REFLECTOR", "CUARTO REFLEJANTE").replace("REFLEJANTE", "CUARTO REFLEJANTE")
+                    q_radec = re.sub(r'\bCUARTO\s+CUARTO\b', 'CUARTO', q_radec)
+                    if marca_r:
+                        q_radec = q_radec.replace(f" {marca_r} ", " ")
+
+                    url_orig = f"https://www.google.com/search?q={urllib.parse.quote(q_raw + ' ' + vin_r + ' OEM original partsouq')}"
+                    url_semi = f"https://listado.mercadolibre.com.mx/{urllib.parse.quote(q_raw.replace(' ', '-'))}"
+                    url_gen = f"https://www.google.com/search?q={urllib.parse.quote('site:radec.com.mx ' + q_radec)}"
+
+                    urls_fijas = [url_orig, url_semi, url_gen]
+                    res = []
+                    for idx_c, col_p in enumerate(['Precio_Original', 'Precio_No_Original', 'Precio_Generica']):
+                        val_p = float(row.get(col_p, 0) or 0)
+                        res.append(f"{urls_fijas[idx_c]}#$ {val_p:,.0f}" if val_p > 0 else f"{urls_fijas[idx_c]}#$ 0")
+                    return pd.Series(res)
+
+                df_vista_cot[['Link_Precio_Orig', 'Link_Precio_Semi', 'Link_Precio_Gen']] = df_vista_cot.apply(construir_celdas_precio_link_win, axis=1)
+
+                cols_tabla_cot = [
+                    c for c in [
+                        'Partida_Idx', 'Cantidad', 'Descripcion_Portal',
+                        'Link_Precio_Orig', 'Link_Precio_Semi', 'Link_Precio_Gen', 'Precio_Historial',
+                        'Flete_Estimado', 'Fuente_Seleccionada', 'Origen_Portal',
+                        'Costo_Base', 'Margen_Pct', 'Precio_Sugerido', 'Precio_Libre',
+                        'Codigo_Hub', 'Validar_Bool'
+                    ] if c in df_vista_cot.columns
+                ]
+
+                config_cols_cot = {
+                    'Partida_Idx': st.column_config.NumberColumn("#", disabled=True, width="small"),
+                    'Cantidad': st.column_config.TextColumn("Cant", disabled=True, width="small"),
+                    'Descripcion_Portal': st.column_config.TextColumn("Pieza", disabled=True, width="medium"),
+                    'Link_Precio_Orig': st.column_config.LinkColumn("1. ORIGINAL", display_text=r"#(.*)$", disabled=True, width="small"),
+                    'Link_Precio_Semi': st.column_config.LinkColumn("2. NO ORIG (Semi)", display_text=r"#(.*)$", disabled=True, width="small"),
+                    'Link_Precio_Gen': st.column_config.LinkColumn("3. GENÉRICA", display_text=r"#(.*)$", disabled=True, width="small"),
+                    'Precio_Historial': st.column_config.NumberColumn("Hist. PMR", format="$ %.0f", disabled=True, width="small"),
+                    'Flete_Estimado': st.column_config.NumberColumn("🚚 Flete", format="$ %.0f", width="small"),
+                    'Fuente_Seleccionada': st.column_config.SelectboxColumn("Dónde Comprar", options=["ML", "EB", "RADEC", "RAD", "PARTSOUQ", "INV", "LOC", "AGENCIA", "AGEN", "MAN"], width="small"),
+                    'Origen_Portal': st.column_config.SelectboxColumn("Origen Portal", options=["ORIGINAL", "NO ORIGINAL", "SEMINUEVA"], width="small"),
+                    'Costo_Base': st.column_config.NumberColumn("Costo Base", format="$ %.0f", width="small"),
+                    'Margen_Pct': st.column_config.SelectboxColumn("% Utilidad", options=[15, 20, 25, 30, 35, 40, 45, 50, 60, 65, 70, 75, 80, 85, 90, 100], width="small"),
+                    'Precio_Sugerido': st.column_config.NumberColumn("💡 Sugerido", format="$ %.0f", disabled=True, width="small"),
+                    'Precio_Libre': st.column_config.NumberColumn("✍️ Precio Libre", format="$ %.0f", help="Si escribes un monto > 0 aquí, este se enviará al portal en lugar del sugerido.", width="small"),
+                    'Codigo_Hub': st.column_config.TextColumn("Código Portal", width="small"),
+                    'Validar_Bool': st.column_config.CheckboxColumn("✅ Validar", default=False, width="small")
+                }
+
+                st.caption(
+                    f"📊 Mostrando **{df_vista_cot['_Marca_Grp'].nunique()} marca(s)** | "
+                    f"**{df_vista_cot['Siniestro'].nunique()} siniestro(s)** | "
+                    f"**{len(df_vista_cot)} partida(s)** | "
+                    f"**✅ {int(df_vista_cot['Validar_Bool'].sum())} validada(s)**"
+                )
+
+                dfs_cot_editados = []
+                expandir_auto = (df_vista_cot['_Marca_Grp'].nunique() == 1) or (sin_cot_sel != "Todos")
+
+                with st.form("win_form_mesa_cotizador", clear_on_submit=False):
+                    for marca_k, grp_marca in df_vista_cot.groupby('_Marca_Grp', sort=True):
+                        n_sin_m = grp_marca['Siniestro'].nunique()
+                        n_pzas_m = len(grp_marca)
+                        n_val_m = int(grp_marca['Validar_Bool'].sum())
+                        etq_exp_m = f"🚗 {marca_k} — {n_sin_m} siniestro(s) | {n_pzas_m} partida(s) | ✅ {n_val_m} validada(s)"
+
+                        with st.expander(etq_exp_m, expanded=expandir_auto):
+                            for idx_s, (sin_k, grp_sin) in enumerate(grp_marca.groupby('Siniestro', sort=False)):
+                                if idx_s > 0:
+                                    st.divider()
+                                r0 = grp_sin.iloc[0]
+                                marca_r0 = str(r0.get('Marca', '')).strip()
+                                veh_r0 = str(r0.get('Vehiculo', '')).strip()
+                                auto_r0 = veh_r0 if veh_r0.upper().startswith(marca_r0.upper()) else f"{marca_r0} {veh_r0}".strip()
+
+                                st.markdown(
+                                    f"**🆔 `{sin_k}` — 🚘 {auto_r0} ({r0.get('Modelo_Ano', '')})**  \n"
+                                    f"🔢 **VIN:** `{r0.get('VIN', '')}` | 🏢 **Taller:** {r0.get('Taller', '')} ({r0.get('Ciudad', '')}, {r0.get('Estado', '')}) | "
+                                    f"⏰ **Cierre:** `{r0.get('Fecha_Fin', '')}` | 📦 **{len(grp_sin)} partida(s)**"
+                                )
+
+                                key_sin_clean = re.sub(r'[^A-Za-z0-9_]', '_', f"win_{marca_k}_{sin_k}")
+                                ed_sin_df = st.data_editor(
+                                    grp_sin[cols_tabla_cot],
+                                    hide_index=True,
+                                    use_container_width=True,
+                                    column_config=config_cols_cot,
+                                    key=f"ed_cot_{key_sin_clean}"
+                                )
+                                dfs_cot_editados.append(ed_sin_df)
+
+                    # Pie de tabla limpio: solo guardado/recálculo + contador (envío único arriba)
+                    c_pie_info, c_pie_save = st.columns([1.4, 1.6], vertical_alignment="center")
+                    c_pie_info.caption(f"✅ **{n_val_guardadas} partida(s)** validadas y guardadas. Después de guardar cambios aquí, usa **🚀 2. Enviar Validadas al Portal** arriba.")
+                    btn_save_borrador = c_pie_save.form_submit_button("💾 Guardar Cambios / Recalcular Sugeridos", type="primary", use_container_width=True)
+
+                ed_cot_df = pd.concat(dfs_cot_editados) if dfs_cot_editados else pd.DataFrame()
+
+                def guardar_cambios_win_en_sheet():
+                    if ed_cot_df.empty:
+                        return
+                    headers_c = [str(h).strip() for h in datos_cot_ui[0]]
+                    celdas_cot_upd = []
+
+                    def _num_seg(v, default=0.0):
+                        try:
+                            if v is None or pd.isna(v):
+                                return default
+                            f_v = float(v)
+                            return default if (math.isnan(f_v) or math.isinf(f_v)) else f_v
+                        except Exception:
+                            return default
+
+                    for idx_r in ed_cot_df.index:
+                        orig_r = df_vista_cot.loc[idx_r]
+                        gs_r = int(orig_r['_GS_Row'])
+                        fila_ed = ed_cot_df.loc[idx_r]
+
+                        costo_b = _num_seg(fila_ed['Costo_Base'], 0.0)
+                        flete_b = _num_seg(fila_ed['Flete_Estimado'], 0.0)
+                        margen_b = _num_seg(fila_ed['Margen_Pct'], 65.0)
+                        libre_b = _num_seg(fila_ed['Precio_Libre'], 0.0)
+                        fuente_b = str(fila_ed['Fuente_Seleccionada'] or '').strip().upper()
+                        origen_b = str(fila_ed['Origen_Portal'] or '').strip().upper()
+                        validar_b = "TRUE" if bool(fila_ed['Validar_Bool']) else "FALSE"
+
+                        nuevo_sug = max(1000, round((costo_b + flete_b) * (1.0 + margen_b / 100.0))) if costo_b > 0 else 0
+                        precio_final_env = max(1000, round(libre_b)) if libre_b > 0 else nuevo_sug
+
+                        cod_actual = str(fila_ed['Codigo_Hub'] or '').strip().upper()
+                        sufijo_num = re.findall(r'\d{3}$', cod_actual)
+                        num_3 = sufijo_num[0] if sufijo_num else str(random.randint(100, 999))
+                        tag_prov = re.sub(r'[^A-Z]', '', fuente_b)[:5] or "RAD"
+                        nuevo_cod_hub = f"HUB{tag_prov}{num_3}"
+
+                        cambios_fila = {
+                            'Flete_Estimado': flete_b,
+                            'Fuente_Seleccionada': fuente_b,
+                            'Origen_Portal': origen_b,
+                            'Costo_Base': costo_b,
+                            'Margen_Pct': margen_b,
+                            'Precio_Sugerido': nuevo_sug,
+                            'Precio_Libre': libre_b,
+                            'Precio_Final_Enviar': precio_final_env,
+                            'Codigo_Hub': nuevo_cod_hub,
+                            'Validar_Envio': validar_b
+                        }
+                        for col_k, val_k in cambios_fila.items():
+                            if col_k not in headers_c:
+                                continue
+                            orig_val = orig_r.get(col_k, '')
+                            if isinstance(val_k, (int, float)):
+                                try:
+                                    if abs(float(orig_val) - float(val_k)) < 0.01:
+                                        continue
+                                except Exception:
+                                    pass
+                            else:
+                                if str(orig_val).strip().upper() == str(val_k).strip().upper():
+                                    continue
+                            celdas_cot_upd.append(gspread.Cell(row=gs_r, col=headers_c.index(col_k) + 1, value=val_k))
+
+                    if celdas_cot_upd:
+                        for _c in celdas_cot_upd:
+                            _v = _c.value
+                            if _v is None:
+                                _c.value = ""
+                            elif isinstance(_v, str) and _v.strip() in ["nan", "NaN", "NAN", "None", "NaT"]:
+                                _c.value = ""
+                            elif not isinstance(_v, str):
+                                try:
+                                    if pd.isna(_v) or math.isnan(float(_v)) or math.isinf(float(_v)):
+                                        _c.value = ""
+                                except Exception:
+                                    pass
+                        doc_upd = init_connection()
+                        ws_upd = doc_upd.worksheet("BD_COTIZACIONES")
+                        ws_upd.update_cells(celdas_cot_upd, value_input_option='USER_ENTERED')
+                        leer_cotizaciones_win_cache.clear()
+
+                if btn_save_borrador:
+                    with st.spinner("Guardando borrador en BD_COTIZACIONES..."):
+                        guardar_cambios_win_en_sheet()
+                        st.success("✅ Cambios guardados y precios recalculados.")
+                        time.sleep(0.5)
+                        st.rerun()
+        else:
+            st.info("No hay cotizaciones pendientes en la mesa. Presiona **🔎 1. Extraer Nuevas Cotizaciones**.")
+
+        # BITÁCORA MOVIDA JUSTO ARRIBA DEL HISTORIAL
+        with st.expander("🖥️ Ver Bitácora de Ejecución en Vivo del Robot Cotizador", expanded=False):
+            consola_cot_vivo = st.empty()
+            consola_cot_vivo.code(st.session_state.get('log_cotizador_ai', 'Esperando orden de ejecución...'))
+
+        # HISTORIAL DE COTIZACIONES ENVIADAS
+        if not df_hist_cot.empty:
+            with st.expander(f"📊 Historial de Cotizaciones Enviadas al Portal ({len(df_hist_cot)} partidas) — Marca para regresar a la mesa si requieres reenviar", expanded=False):
+                df_hist_view = df_hist_cot.copy()
+                df_hist_view['Reenviar_Bool'] = False
+                cols_hist_ver = [
+                    c for c in [
+                        'Reenviar_Bool', 'Fecha_Extraccion', 'Siniestro', 'Marca', 'Vehiculo',
+                        'Modelo_Ano', 'Taller', 'Descripcion_Portal', 'Precio_Final_Enviar',
+                        'Origen_Portal', 'Codigo_Hub'
+                    ] if c in df_hist_view.columns
+                ]
+                ed_hist_cot = st.data_editor(
+                    df_hist_view[cols_hist_ver],
+                    hide_index=True,
+                    use_container_width=True,
+                    column_config={
+                        'Reenviar_Bool': st.column_config.CheckboxColumn("🔄 Reenviar", default=False, width="small"),
+                        'Precio_Final_Enviar': st.column_config.TextColumn("Precio Enviado", disabled=True),
+                        'Descripcion_Portal': st.column_config.TextColumn("Pieza", disabled=True)
+                    },
+                    disabled=[c for c in cols_hist_ver if c != 'Reenviar_Bool'],
+                    key="win_editor_historial_cot"
+                )
+                seleccion_reenviar = ed_hist_cot[ed_hist_cot['Reenviar_Bool'] == True]
+                if not seleccion_reenviar.empty:
+                    if st.button("♻️ Regresar Seleccionadas a la Mesa (Cambiar a PENDIENTE)", type="primary", key="win_btn_revivir_cot"):
+                        with st.spinner("Devolviendo partidas a la mesa de cotización..."):
+                            doc_rev = init_connection()
+                            ws_rev = doc_rev.worksheet("BD_COTIZACIONES")
+                            headers_rev = [str(h).strip() for h in datos_cot_ui[0]]
+                            idx_est_rev = headers_rev.index("Estatus_Cotizacion") + 1
+                            idx_val_rev = headers_rev.index("Validar_Envio") + 1
+                            celdas_rev = []
+                            for idx_sel in seleccion_reenviar.index:
+                                gs_row_rev = int(df_hist_cot.loc[idx_sel, '_GS_Row'])
+                                celdas_rev.append(gspread.Cell(row=gs_row_rev, col=idx_est_rev, value="PENDIENTE"))
+                                celdas_rev.append(gspread.Cell(row=gs_row_rev, col=idx_val_rev, value="TRUE"))
+                            if celdas_rev:
+                                ws_rev.update_cells(celdas_rev, value_input_option='USER_ENTERED')
+                                leer_cotizaciones_win_cache.clear()
+                                st.success("✅ Partida(s) devuelta(s) a la mesa listas para enviar.")
+                                time.sleep(0.5)
+                                st.rerun()
+
+        if os.path.exists("evidencia_antes_grabar.png") or os.path.exists("evidencia_despues_grabar.png"):
+            with st.expander("📸 Ver Evidencia Visual de Chrome en el Portal (Antes y Después de Grabar)", expanded=False):
+                if st.button("🧹 Limpiar Evidencias", key="win_btn_limpiar_evidencias"):
+                    for f_ev in ["evidencia_antes_grabar.png", "evidencia_despues_grabar.png"]:
+                        if os.path.exists(f_ev):
+                            os.remove(f_ev)
+                    st.rerun()
+                c_ev1, c_ev2 = st.columns(2)
+                if os.path.exists("evidencia_antes_grabar.png"):
+                    c_ev1.image("evidencia_antes_grabar.png", caption="1. Pliego llenado antes de presionar Grabar")
+                if os.path.exists("evidencia_despues_grabar.png"):
+                    c_ev2.image("evidencia_despues_grabar.png", caption="2. Respuesta del portal tras presionar Grabar")
+
+        # EJECUCIÓN DE EXTRACCIÓN O ENVÍO EN VIVO
+        if btn_run_ext or btn_run_env:
+            if btn_run_env and n_val_guardadas == 0:
+                st.warning("⚠️ No hay partidas guardadas como ✅ Validar. Marca tus piezas en la tabla y dale primero a **💾 Guardar Cambios / Recalcular Sugeridos**.")
+            else:
+                accion_flag = "--extraer" if btn_run_ext else "--enviar"
+                with st.spinner("Ejecutando robot cotizador en vivo..."):
+                    try:
+                        with open("credentials.json", "w", encoding="utf-8") as f:
+                            f.write(st.secrets["google_credentials"])
+                        subprocess.run([sys.executable, "-m", "playwright", "install", "chromium"], check=False)
+
+                        env_cot = os.environ.copy()
+                        env_cot["PYTHONIOENCODING"] = "utf-8"
+                        env_cot["PYTHONUNBUFFERED"] = "1"
+
+                        proc_cot = subprocess.Popen(
+                            [sys.executable, "-u", "cotizador_multiasistencia.py", accion_flag, arg_vis_cot],
+                            stdout=subprocess.PIPE,
+                            stderr=subprocess.STDOUT,
+                            text=True,
+                            bufsize=1,
+                            env=env_cot,
+                            encoding="utf-8",
+                            errors="replace"
+                        )
+                        lineas_cot = []
+                        for linea_c in iter(proc_cot.stdout.readline, ''):
+                            if not linea_c:
+                                break
+                            lineas_cot.append(linea_c)
+                            consola_cot_vivo.code("".join(lineas_cot))
+
+                        proc_cot.stdout.close()
+                        proc_cot.wait()
+                        st.session_state['log_cotizador_ai'] = "".join(lineas_cot)
+                        if btn_run_ext:
+                            try:
+                                with open("credentials_fotos.json", "w", encoding="utf-8") as f_bg:
+                                    f_bg.write(st.secrets["google_credentials"])
+                                subprocess.Popen(
+                                    [sys.executable, "-u", "cotizador_multiasistencia.py", "--fotos-lote", "--oculto"],
+                                    stdout=subprocess.DEVNULL,
+                                    stderr=subprocess.DEVNULL,
+                                    env=env_cot
+                                )
+                            except Exception:
+                                pass
+                        leer_cotizaciones_win_cache.clear()
+                        st.rerun()
+                    finally:
+                        if os.path.exists("credentials.json"):
+                            os.remove("credentials.json")
+
+    # =========================================================================
+    # PESTAÑA 2: GNP (INPART) — HOMOLOGADA + VISOR DE FOTOS INTEGRADO
+    # =========================================================================
+    with tab_cot_gnp:
+        st.caption("1️⃣ Extrae cotizaciones activas • 2️⃣ Edita precios/orígenes con calma en la tabla • 3️⃣ Guarda o Envía al Portal.")
+        cg_1, cg_2 = st.columns([2.2, 1.0], vertical_alignment="center")
+        cg_1.info("🚧 Base lista para conectar `cotizador_inpart.py` con el mismo formato y orden de Multiasistencias.")
+        if cg_2.button("📸 Extraer / Ver Fotos GNP", type="primary", use_container_width=True, key="win_btn_fotos_gnp"):
+            st.session_state.pop('fotos_gnp_carpeta', None)
+            st.session_state.pop('fotos_gnp_pedido', None)
+            st.session_state.pop('fotos_gnp_log', None)
+            abrir_visor_fotos_inpart()
+
+    st.stop()
+
 # Inyección de los botones directamente en las columnas declaradas arriba
 with col_btn_dir:
     if st.button("📖 Directorio", use_container_width=True):
@@ -7345,7 +7988,7 @@ elif vista_actual == "🛠️ Cuartel General":
     st.markdown("### 🛠️ Cuartel General PMR (Sala de Máquinas)")
     
     # --- SUB-PESTAÑAS ESTILO DIRECTORIO (100% ANCHO PARA CADA MÓDULO) ---
-    tab_bots, tab_cotizador, tab_mant, tab_prestamos = st.tabs(["🤖 Centro de Bots y Alertas", "⚡ Mesa de Cotizaciones (IA)", "💾 Mantenimiento y Pendientes", "💸 Préstamos a Empleados"])
+    tab_bots, tab_mant, tab_prestamos = st.tabs(["🤖 Centro de Bots y Alertas", "💾 Mantenimiento y Pendientes", "💸 Préstamos a Empleados"])
 
     # =========================================================================
     # PESTAÑA 1: CENTRO DE BOTS Y ALERTAS (PANTALLA COMPLETA)
@@ -7989,576 +8632,8 @@ elif vista_actual == "🛠️ Cuartel General":
         except Exception as e:
             st.error(f"No se pudo cargar el resumen de gastos: {e}")
 
-    # =========================================================================
-    # PESTAÑA 4: MESA DE COTIZACIONES (IA) - MULTIASISTENCIA
-    # =========================================================================
-    with tab_cotizador:
-        st.markdown("#### ⚡ Mesa de Decisión y Cotizador Automático (Multiasistencia)")
-        st.caption("1️⃣ Extrae cotizaciones activas • 2️⃣ Edita precios/orígenes con calma en la tabla • 3️⃣ Guarda o Envía al Portal.")
 
-        @st.cache_data(ttl=180)
-        def leer_cotizaciones_cache():
-            doc_c = init_connection()
-            ws_c = doc_c.worksheet("BD_COTIZACIONES")
-            return ws_c.get_all_values()
-
-        # Botones principales y selector de vista Chrome
-        col_btn_ext, col_btn_env, col_modo_cot = st.columns([1.4, 1.6, 1.2], vertical_alignment="center")
-        with col_modo_cot:
-            modo_bot_cot = st.radio("Vista Chrome:", ["Oculto (Rápido)", "Visual (PC Local)"], horizontal=True, key="rad_modo_cot")
-        arg_vis_cot = "--oculto" if "Oculto" in modo_bot_cot else "--visual"
-
-        btn_run_ext = col_btn_ext.button("🔎 1. Extraer Nuevas Cotizaciones", type="primary", use_container_width=True)
-        btn_run_env = col_btn_env.button("🚀 2. Guardar y Enviar Validadas al Portal", type="primary", use_container_width=True)
-
-        # Botones secundarios (Reporte PDF, Refrescar, Depurar Cerradas y Limpieza de Evidencias)
-        col_btn_pdf, col_btn_ref_c, col_btn_dep, col_btn_limp = st.columns([1.3, 0.9, 1.3, 1.1], vertical_alignment="center")
-        
-        if col_btn_pdf.button("📄 Descargar Reporte PDF", use_container_width=True):
-            try:
-                doc_pdf = init_connection()
-                ws_pdf = doc_pdf.worksheet("BD_COTIZACIONES")
-                d_p = ws_pdf.get_all_values()
-                if len(d_p) > 1:
-                    df_pdf = pd.DataFrame(d_p[1:], columns=[str(h).strip() for h in d_p[0]])
-                    df_pdf_pend = df_pdf[df_pdf['Estatus_Cotizacion'].astype(str).str.upper() == 'PENDIENTE']
-                    if not df_pdf_pend.empty:
-                        pdf_rep = FPDF(orientation='L', unit='mm', format='A4')
-                        pdf_rep.set_auto_page_break(auto=True, margin=10)
-                        pdf_rep.add_page()
-                        pdf_rep.set_font("Arial", 'B', 12)
-                        pdf_rep.cell(0, 8, "REPORTE DE COTIZACIONES PENDIENTES - PMR HUB AI", ln=True, align='C')
-                        pdf_rep.set_font("Arial", '', 8)
-                        pdf_rep.cell(0, 5, f"Fecha de emision: {datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=-6))).strftime('%d/%m/%Y')}", ln=True, align='C')
-                        pdf_rep.ln(4)
-
-                        pdf_rep.set_fill_color(0, 51, 102)
-                        pdf_rep.set_text_color(255, 255, 255)
-                        pdf_rep.set_font("Arial", 'B', 8)
-                        headers_p_pdf = ['Siniestro', 'Taller', 'Vehiculo', 'Pieza', 'Origen', 'Costo', 'Flete', 'Final']
-                        widths_pdf = [25, 45, 55, 75, 22, 18, 18, 22]
-                        for h_i, h_t in enumerate(headers_p_pdf):
-                            pdf_rep.cell(widths_pdf[h_i], 6, h_t, border=1, fill=True, align='C')
-                        pdf_rep.ln()
-
-                        pdf_rep.set_text_color(0, 0, 0)
-                        pdf_rep.set_font("Arial", '', 7)
-                        for _, rp in df_pdf_pend.iterrows():
-                            pdf_rep.cell(widths_pdf[0], 5, str(rp.get('Siniestro',''))[:15], border=1)
-                            pdf_rep.cell(widths_pdf[1], 5, str(rp.get('Taller',''))[:30], border=1)
-                            pdf_rep.cell(widths_pdf[2], 5, f"{rp.get('Marca','')} {rp.get('Vehiculo','')}"[:35], border=1)
-                            pdf_rep.cell(widths_pdf[3], 5, str(rp.get('Descripcion_Portal',''))[:45], border=1)
-                            pdf_rep.cell(widths_pdf[4], 5, str(rp.get('Origen_Portal',''))[:12], border=1, align='C')
-                            pdf_rep.cell(widths_pdf[5], 5, f"${float(rp.get('Costo_Base',0) or 0):,.0f}", border=1, align='R')
-                            pdf_rep.cell(widths_pdf[6], 5, f"${float(rp.get('Flete_Estimado',0) or 0):,.0f}", border=1, align='R')
-                            pdf_rep.cell(widths_pdf[7], 5, f"${float(rp.get('Precio_Final_Enviar',0) or 0):,.0f}", border=1, align='R')
-                            pdf_rep.ln()
-
-                        with tempfile.NamedTemporaryFile(delete=False, suffix=".pdf") as tmp_p:
-                            pdf_rep.output(tmp_p.name)
-                            with open(tmp_p.name, "rb") as f_p: pdf_b_rep = f_p.read()
-                        st.download_button(
-                            label="📥 Descargar PDF Generado",
-                            data=pdf_b_rep,
-                            file_name=f"Reporte_Cotizaciones_{datetime.datetime.now().strftime('%d%m%Y')}.pdf",
-                            mime="application/pdf",
-                            type="primary",
-                            key="dl_pdf_cotizaciones_gen"
-                        )
-                    else:
-                        st.warning("No hay cotizaciones pendientes para generar el PDF.")
-            except Exception as e_pdf:
-                st.error(f"Error generando PDF: {e_pdf}")
-
-        if col_btn_ref_c.button("🔄 Refrescar", use_container_width=True):
-            leer_cotizaciones_cache.clear()
-            st.rerun()
-
-        if col_btn_dep.button("🧹 Depurar Cerradas", use_container_width=True, key="btn_depurar_cot_multi"):
-            with st.spinner("Revisando bandeja del portal para archivar cotizaciones cerradas..."):
-                try:
-                    with open("credentials.json", "w", encoding="utf-8") as f:
-                        f.write(st.secrets["google_credentials"])
-                    subprocess.run([sys.executable, "-m", "playwright", "install", "chromium"], check=False)
-                    env_dep = os.environ.copy()
-                    env_dep["PYTHONIOENCODING"] = "utf-8"
-                    res_dep = subprocess.run(
-                        [sys.executable, "-u", "cotizador_multiasistencia.py", "--depurar", arg_vis_cot],
-                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env_dep, encoding="utf-8", errors="replace"
-                    )
-                    st.session_state["log_cotizador_ai"] = res_dep.stdout or f"⚠️ Sin salida (código {res_dep.returncode})."
-                    leer_cotizaciones_cache.clear()
-                finally:
-                    if os.path.exists("credentials.json"):
-                        os.remove("credentials.json")
-            st.rerun()
-
-        if os.path.exists("evidencia_antes_grabar.png") or os.path.exists("evidencia_despues_grabar.png"):
-            if col_btn_limp.button("🧹 Limpiar Evidencias", use_container_width=True, key="btn_limpiar_evidencias"):
-                try:
-                    if os.path.exists("evidencia_antes_grabar.png"): os.remove("evidencia_antes_grabar.png")
-                    if os.path.exists("evidencia_despues_grabar.png"): os.remove("evidencia_despues_grabar.png")
-                    st.success("Evidencias limpiadas.")
-                    st.rerun()
-                except Exception:
-                    pass
-
-        with st.expander("🖥️ Ver Bitácora de Ejecución en Vivo del Robot Cotizador", expanded=False):
-            consola_cot_vivo = st.empty()
-            consola_cot_vivo.code(st.session_state.get('log_cotizador_ai', 'Esperando orden de ejecución...'))
-
-        try:
-            datos_cot_ui = leer_cotizaciones_cache()
-            df_cot_ui = pd.DataFrame(datos_cot_ui[1:], columns=[str(h).strip() for h in datos_cot_ui[0]]) if len(datos_cot_ui) > 1 else pd.DataFrame()
-        except Exception:
-            datos_cot_ui = []
-            df_cot_ui = pd.DataFrame()
-
-        if not df_cot_ui.empty and 'Estatus_Cotizacion' in df_cot_ui.columns:
-            df_cot_ui['_GS_Row'] = df_cot_ui.index + 2
-            df_cot_ui = df_cot_ui.drop_duplicates(subset=['Siniestro', 'Partida_Idx'], keep='last').copy()
-
-            import urllib.parse
-
-            # Archivar automáticamente en Historial las cotizaciones cuya Fecha_Fin ya venció
-            if 'Fecha_Fin' in df_cot_ui.columns:
-                hoy_cot_dt = pd.to_datetime(datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=-6))).date())
-                fechas_fin_dt = df_cot_ui['Fecha_Fin'].apply(parse_dt_safe_op)
-                mask_vencidas_cot = (df_cot_ui['Estatus_Cotizacion'].astype(str).str.upper() == 'PENDIENTE') & fechas_fin_dt.notna() & (fechas_fin_dt < hoy_cot_dt)
-                if mask_vencidas_cot.any():
-                    try:
-                        doc_arch = init_connection()
-                        ws_arch = doc_arch.worksheet("BD_COTIZACIONES")
-                        idx_est_col = [str(h).strip() for h in datos_cot_ui[0]].index("Estatus_Cotizacion") + 1
-                        celdas_arch = [
-                            gspread.Cell(row=int(r_gs), col=idx_est_col, value="HISTORIAL / CERRADA")
-                            for r_gs in df_cot_ui.loc[mask_vencidas_cot, '_GS_Row']
-                        ]
-                        if celdas_arch:
-                            ws_arch.update_cells(celdas_arch, value_input_option='USER_ENTERED')
-                            leer_cotizaciones_cache.clear()
-                            df_cot_ui.loc[mask_vencidas_cot, 'Estatus_Cotizacion'] = "HISTORIAL / CERRADA"
-                    except Exception:
-                        pass
-
-            df_pend_cot = df_cot_ui[df_cot_ui['Estatus_Cotizacion'].astype(str).str.upper() == 'PENDIENTE'].copy()
-            df_hist_cot = df_cot_ui[df_cot_ui['Estatus_Cotizacion'].astype(str).str.upper() != 'PENDIENTE'].copy()
-
-            if not df_pend_cot.empty:
-                for col_num in ['Precio_Original', 'Precio_No_Original', 'Precio_Generica', 'Precio_Historial', 'Flete_Estimado', 'Costo_Base', 'Margen_Pct', 'Precio_Sugerido', 'Precio_Libre', 'Precio_Final_Enviar']:
-                    if col_num in df_pend_cot.columns:
-                        df_pend_cot[col_num] = pd.to_numeric(df_pend_cot[col_num].astype(str).str.replace('$', '').str.replace(',', ''), errors='coerce').fillna(0.0)
-
-                df_pend_cot['Validar_Bool'] = df_pend_cot['Validar_Envio'].astype(str).str.upper().isin(['TRUE', 'SI', '1', 'VERDADERO'])
-
-                # Normalizar columna Marca para agrupar limpiamente
-                if 'Marca' in df_pend_cot.columns:
-                    df_pend_cot['_Marca_Grp'] = (
-                        df_pend_cot['Marca'].fillna('').astype(str).str.strip().str.upper()
-                        .replace({'': 'SIN MARCA', 'NAN': 'SIN MARCA', 'NONE': 'SIN MARCA'})
-                    )
-                else:
-                    df_pend_cot['_Marca_Grp'] = 'SIN MARCA'
-
-                # Etiquetas para filtro rápido por Siniestro
-                mapa_etiquetas_sin = {"Todos": f"📋 Todos los Siniestros Pendientes ({df_pend_cot['Siniestro'].nunique()})"}
-                for sin_k, grp_s in df_pend_cot.groupby('Siniestro', sort=False):
-                    r0 = grp_s.iloc[0]
-                    marca_s = str(r0.get('Marca', '')).strip()
-                    veh_s = str(r0.get('Vehiculo', '')).strip()
-                    auto_str = veh_s if veh_s.upper().startswith(marca_s.upper()) else f"{marca_s} {veh_s}".strip()
-                    ano_s = str(r0.get('Modelo_Ano', '')).strip()
-                    tal_s = str(r0.get('Taller', '')).strip()
-                    mapa_etiquetas_sin[sin_k] = f"{sin_k} | {auto_str} {ano_s} — {tal_s}".strip()
-
-                # Filtros superiores: Marca + Siniestro
-                col_f_marca, col_f_sin = st.columns([1.2, 1.8])
-                with col_f_marca:
-                    marcas_disp = sorted(df_pend_cot['_Marca_Grp'].unique().tolist())
-                    marcas_sel = st.multiselect(
-                        "🏷️ Filtrar por Marca:",
-                        options=marcas_disp,
-                        default=[],
-                        placeholder="Todas las marcas...",
-                        key="ms_marca_cot_ui"
-                    )
-                with col_f_sin:
-                    sin_cot_sel = st.selectbox(
-                        "🚗 Ir a un Siniestro específico (Opcional):",
-                        options=list(mapa_etiquetas_sin.keys()),
-                        format_func=lambda x: mapa_etiquetas_sin.get(x, x),
-                        key="sel_siniestro_cot_ui"
-                    )
-
-                # --- VISOR DE FOTOS BAJO DEMANDA (MULTIASISTENCIA) ---
-                c_ft1, c_ft2 = st.columns([2.2, 1.0], vertical_alignment="bottom")
-                with c_ft1:
-                    opciones_fotos_m = [k for k in mapa_etiquetas_sin.keys() if k != "Todos"]
-                    idx_def_ft = opciones_fotos_m.index(sin_cot_sel) if sin_cot_sel in opciones_fotos_m else 0
-                    sin_foto_m = st.selectbox(
-                        "📸 Siniestro para consultar fotos en portal:",
-                        options=opciones_fotos_m,
-                        index=idx_def_ft,
-                        format_func=lambda x: mapa_etiquetas_sin.get(x, x),
-                        key="sel_foto_multi_ui"
-                    )
-                with c_ft2:
-                    btn_traer_fotos_m = st.button("📸 Extraer / Ver Fotos", use_container_width=True, key="btn_fotos_multi_ui")
-
-                if btn_traer_fotos_m and sin_foto_m:
-                    carpeta_chk_ui = os.path.join("fotos_multi_tmp", re.sub(r'[^A-Za-z0-9_\-]', '_', str(sin_foto_m)))
-                    fotos_en_cache = os.path.isdir(carpeta_chk_ui) and any(
-                        fn.lower().endswith((".jpg", ".jpeg", ".png", ".webp")) for fn in os.listdir(carpeta_chk_ui)
-                    )
-                    if fotos_en_cache:
-                        st.session_state["sin_fotos_multi_activo"] = str(sin_foto_m)
-                    else:
-                        with st.spinner(f"Descargando fotos de {sin_foto_m} desde Multiasistencia..."):
-                            try:
-                                with open("credentials.json", "w", encoding="utf-8") as f:
-                                    f.write(st.secrets["google_credentials"])
-                                subprocess.run([sys.executable, "-m", "playwright", "install", "chromium"], check=False)
-                                env_ft = os.environ.copy()
-                                env_ft["PYTHONIOENCODING"] = "utf-8"
-                                res_ft = subprocess.run(
-                                    [sys.executable, "-u", "cotizador_multiasistencia.py", "--fotos", str(sin_foto_m), arg_vis_cot],
-                                    capture_output=True, text=True, env=env_ft, encoding="utf-8", errors="replace"
-                                )
-                                st.session_state["log_cotizador_ai"] = res_ft.stdout
-                                st.session_state["sin_fotos_multi_activo"] = str(sin_foto_m)
-                            finally:
-                                if os.path.exists("credentials.json"):
-                                    os.remove("credentials.json")
-
-                sin_ft_mostrar = st.session_state.get("sin_fotos_multi_activo")
-                if sin_ft_mostrar:
-                    carpeta_ft_m = os.path.join("fotos_multi_tmp", re.sub(r'[^A-Za-z0-9_\-]', '_', sin_ft_mostrar))
-                    archivos_ft_m = sorted([
-                        os.path.join(carpeta_ft_m, fn) for fn in os.listdir(carpeta_ft_m)
-                        if fn.lower().endswith((".jpg", ".jpeg", ".png", ".webp"))
-                    ]) if os.path.isdir(carpeta_ft_m) else []
-
-                    with st.expander(f"🖼️ Galería de Fotos — Siniestro {sin_ft_mostrar} ({len(archivos_ft_m)} foto(s))", expanded=True):
-                        if archivos_ft_m:
-                            import zipfile
-                            buf_zip_m = io.BytesIO()
-                            with zipfile.ZipFile(buf_zip_m, "w", zipfile.ZIP_DEFLATED) as zf:
-                                for r_img in archivos_ft_m:
-                                    zf.write(r_img, arcname=os.path.basename(r_img))
-                            c_z1, c_z2 = st.columns([1.5, 1.0])
-                            c_z1.download_button(
-                                label=f"📦 Descargar ZIP ({len(archivos_ft_m)} fotos)",
-                                data=buf_zip_m.getvalue(),
-                                file_name=f"Fotos_Multi_{sin_ft_mostrar}.zip",
-                                mime="application/zip",
-                                type="primary",
-                                use_container_width=True,
-                                key=f"dl_zip_multi_{sin_ft_mostrar}"
-                            )
-                            if c_z2.button("❌ Cerrar Galería", use_container_width=True, key="btn_cerrar_gal_m"):
-                                st.session_state.pop("sin_fotos_multi_activo", None)
-                                st.rerun()
-
-                            cols_gal = st.columns(3)
-                            for i_img, ruta_img in enumerate(archivos_ft_m):
-                                cols_gal[i_img % 3].image(ruta_img, caption=os.path.basename(ruta_img), use_container_width=True)
-                        else:
-                            st.warning(f"No se encontraron fotos descargadas para {sin_ft_mostrar}. Revisa la bitácora del robot.")
-
-                df_vista_cot = df_pend_cot.copy()
-                if marcas_sel:
-                    df_vista_cot = df_vista_cot[df_vista_cot['_Marca_Grp'].isin(marcas_sel)].copy()
-                if sin_cot_sel != "Todos":
-                    df_vista_cot = df_vista_cot[df_vista_cot['Siniestro'] == sin_cot_sel].copy()
-
-                if df_vista_cot.empty:
-                    st.warning("No hay cotizaciones pendientes que coincidan con los filtros seleccionados.")
-                else:
-                    # Convertir las 3 columnas de precios en hipervínculos directos con el monto visible
-                    def construir_celdas_precio_link(row):
-                        q_raw = str(row.get('Busqueda_Sugerida', row.get('Descripcion_Portal', ''))).strip().upper()
-                        marca_r = str(row.get('Marca', '')).strip().upper()
-                        vin_r = str(row.get('VIN', '')).strip()
-
-                        q_radec = q_raw.replace("REFLECTOR", "CUARTO REFLEJANTE").replace("REFLEJANTE", "CUARTO REFLEJANTE")
-                        q_radec = re.sub(r'\bCUARTO\s+CUARTO\b', 'CUARTO', q_radec)
-                        if marca_r:
-                            q_radec = q_radec.replace(f" {marca_r} ", " ")
-
-                        url_orig = f"https://www.google.com/search?q={urllib.parse.quote(q_raw + ' ' + vin_r + ' OEM original partsouq')}"
-                        url_semi = f"https://listado.mercadolibre.com.mx/{urllib.parse.quote(q_raw.replace(' ', '-'))}"
-                        url_gen = f"https://www.google.com/search?q={urllib.parse.quote('site:radec.com.mx ' + q_radec)}"
-
-                        urls_fijas = [url_orig, url_semi, url_gen]
-                        res = []
-                        for idx_c, col_p in enumerate(['Precio_Original', 'Precio_No_Original', 'Precio_Generica']):
-                            val_p = float(row.get(col_p, 0) or 0)
-                            url_c = urls_fijas[idx_c]
-                            res.append(f"{url_c}#$ {val_p:,.0f}" if val_p > 0 else f"{url_c}#$ 0")
-                        return pd.Series(res)
-
-                    df_vista_cot[['Link_Precio_Orig', 'Link_Precio_Semi', 'Link_Precio_Gen']] = df_vista_cot.apply(construir_celdas_precio_link, axis=1)
-
-                    cols_tabla_cot = [
-                        c for c in [
-                            'Partida_Idx', 'Cantidad', 'Descripcion_Portal',
-                            'Link_Precio_Orig', 'Link_Precio_Semi', 'Link_Precio_Gen', 'Precio_Historial',
-                            'Flete_Estimado', 'Fuente_Seleccionada', 'Origen_Portal',
-                            'Costo_Base', 'Margen_Pct', 'Precio_Sugerido', 'Precio_Libre',
-                            'Codigo_Hub', 'Validar_Bool'
-                        ] if c in df_vista_cot.columns
-                    ]
-
-                    config_cols_cot = {
-                        'Partida_Idx': st.column_config.NumberColumn("#", disabled=True, width="small"),
-                        'Cantidad': st.column_config.TextColumn("Cant", disabled=True, width="small"),
-                        'Descripcion_Portal': st.column_config.TextColumn("Pieza", disabled=True, width="medium"),
-                        'Link_Precio_Orig': st.column_config.LinkColumn("1. ORIGINAL", display_text=r"#(.*)$", disabled=True, width="small"),
-                        'Link_Precio_Semi': st.column_config.LinkColumn("2. NO ORIG (Semi)", display_text=r"#(.*)$", disabled=True, width="small"),
-                        'Link_Precio_Gen': st.column_config.LinkColumn("3. GENÉRICA", display_text=r"#(.*)$", disabled=True, width="small"),
-                        'Precio_Historial': st.column_config.NumberColumn("Hist. PMR", format="$ %.0f", disabled=True, width="small"),
-                        'Flete_Estimado': st.column_config.NumberColumn("🚚 Flete", format="$ %.0f", width="small"),
-                        'Fuente_Seleccionada': st.column_config.SelectboxColumn("Dónde Comprar", options=["ML", "EB", "RADEC", "RAD", "PARTSOUQ", "INV", "LOC", "AGENCIA", "AGEN", "MAN"], width="small"),
-                        'Origen_Portal': st.column_config.SelectboxColumn("Origen Portal", options=["ORIGINAL", "NO ORIGINAL", "SEMINUEVA"], width="small"),
-                        'Costo_Base': st.column_config.NumberColumn("Costo Base", format="$ %.0f", width="small"),
-                        'Margen_Pct': st.column_config.SelectboxColumn("% Utilidad", options=[15, 20, 25, 30, 35, 40, 45, 50, 60, 65, 70, 75, 80, 85, 90, 100], width="small"),
-                        'Precio_Sugerido': st.column_config.NumberColumn("💡 Sugerido", format="$ %.0f", disabled=True, width="small"),
-                        'Precio_Libre': st.column_config.NumberColumn("✍️ Precio Libre", format="$ %.0f", help="Si escribes un monto > 0 aquí, este se enviará al portal en lugar del sugerido.", width="small"),
-                        'Codigo_Hub': st.column_config.TextColumn("Código Portal", width="small"),
-                        'Validar_Bool': st.column_config.CheckboxColumn("✅ Validar", default=False, width="small")
-                    }
-
-                    st.caption(
-                        f"📊 Mostrando **{df_vista_cot['_Marca_Grp'].nunique()} marca(s)** | "
-                        f"**{df_vista_cot['Siniestro'].nunique()} siniestro(s)** | "
-                        f"**{len(df_vista_cot)} partida(s)** | "
-                        f"**✅ {int(df_vista_cot['Validar_Bool'].sum())} validada(s)**"
-                    )
-
-                    dfs_cot_editados = []
-                    expandir_auto = (df_vista_cot['_Marca_Grp'].nunique() == 1) or (sin_cot_sel != "Todos")
-
-                    with st.form("form_mesa_cotizador_estable", clear_on_submit=False):
-                        for marca_k, grp_marca in df_vista_cot.groupby('_Marca_Grp', sort=True):
-                            n_sin_m = grp_marca['Siniestro'].nunique()
-                            n_pzas_m = len(grp_marca)
-                            n_val_m = int(grp_marca['Validar_Bool'].sum())
-                            etq_exp_m = f"🚗 {marca_k} — {n_sin_m} siniestro(s) | {n_pzas_m} partida(s) | ✅ {n_val_m} validada(s)"
-
-                            with st.expander(etq_exp_m, expanded=expandir_auto):
-                                for idx_s, (sin_k, grp_sin) in enumerate(grp_marca.groupby('Siniestro', sort=False)):
-                                    if idx_s > 0:
-                                        st.divider()
-                                    r0 = grp_sin.iloc[0]
-                                    marca_r0 = str(r0.get('Marca', '')).strip()
-                                    veh_r0 = str(r0.get('Vehiculo', '')).strip()
-                                    auto_r0 = veh_r0 if veh_r0.upper().startswith(marca_r0.upper()) else f"{marca_r0} {veh_r0}".strip()
-
-                                    st.markdown(
-                                        f"**🆔 `{sin_k}` — 🚘 {auto_r0} ({r0.get('Modelo_Ano','')})**  \n"
-                                        f"🔢 **VIN:** `{r0.get('VIN','')}` | 🏢 **Taller:** {r0.get('Taller','')} ({r0.get('Ciudad','')}, {r0.get('Estado','')}) | "
-                                        f"⏰ **Cierre:** `{r0.get('Fecha_Fin','')}` | 📦 **{len(grp_sin)} partida(s)**"
-                                    )
-
-                                    key_sin_clean = re.sub(r'[^A-Za-z0-9_]', '_', f"{marca_k}_{sin_k}")
-                                    ed_sin_df = st.data_editor(
-                                        grp_sin[cols_tabla_cot],
-                                        hide_index=True,
-                                        use_container_width=True,
-                                        column_config=config_cols_cot,
-                                        key=f"ed_cot_{key_sin_clean}"
-                                    )
-                                    dfs_cot_editados.append(ed_sin_df)
-
-                        c_f1, c_f2 = st.columns(2)
-                        btn_save_borrador = c_f1.form_submit_button("💾 Guardar Cambios / Recalcular Sugeridos", use_container_width=True)
-                        btn_run_env_form = c_f2.form_submit_button("🚀 Guardar Selección y Enviar Validadas al Portal (7 Días)", type="primary", use_container_width=True)
-
-                    btn_run_env = btn_run_env or btn_run_env_form
-                    ed_cot_df = pd.concat(dfs_cot_editados) if dfs_cot_editados else pd.DataFrame()
-
-                    def guardar_cambios_mesa_en_sheet():
-                        if ed_cot_df.empty:
-                            return
-                        headers_c = [str(h).strip() for h in datos_cot_ui[0]]
-                        celdas_cot_upd = []
-                        import random
-
-                        for idx_r in ed_cot_df.index:
-                            orig_r = df_vista_cot.loc[idx_r]
-                            gs_r = int(orig_r['_GS_Row'])
-                            fila_ed = ed_cot_df.loc[idx_r]
-
-                            costo_b = float(fila_ed['Costo_Base'])
-                            flete_b = float(fila_ed['Flete_Estimado'])
-                            margen_b = float(fila_ed['Margen_Pct'])
-                            libre_b = float(fila_ed['Precio_Libre'])
-                            fuente_b = str(fila_ed['Fuente_Seleccionada']).strip().upper()
-                            origen_b = str(fila_ed['Origen_Portal']).strip().upper()
-                            validar_b = "TRUE" if fila_ed['Validar_Bool'] else "FALSE"
-
-                            nuevo_sug = max(1000, round((costo_b + flete_b) * (1.0 + margen_b / 100.0))) if costo_b > 0 else 0
-                            precio_final_env = max(1000, round(libre_b)) if libre_b > 0 else nuevo_sug
-
-                            cod_actual = str(fila_ed['Codigo_Hub']).strip().upper()
-                            sufijo_num = re.findall(r'\d{3}$', cod_actual)
-                            num_3 = sufijo_num[0] if sufijo_num else str(random.randint(100, 999))
-                            tag_prov = re.sub(r'[^A-Z]', '', fuente_b)[:5]
-                            if not tag_prov: tag_prov = "RAD"
-                            nuevo_cod_hub = f"HUB{tag_prov}{num_3}"
-
-                            cambios_fila = {
-                                'Flete_Estimado': flete_b,
-                                'Fuente_Seleccionada': fuente_b,
-                                'Origen_Portal': origen_b,
-                                'Costo_Base': costo_b,
-                                'Margen_Pct': margen_b,
-                                'Precio_Sugerido': nuevo_sug,
-                                'Precio_Libre': libre_b,
-                                'Precio_Final_Enviar': precio_final_env,
-                                'Codigo_Hub': nuevo_cod_hub,
-                                'Validar_Envio': validar_b
-                            }
-                            for col_k, val_k in cambios_fila.items():
-                                if col_k not in headers_c:
-                                    continue
-                                orig_val = orig_r.get(col_k, '')
-                                if isinstance(val_k, (int, float)):
-                                    try:
-                                        if abs(float(orig_val) - float(val_k)) < 0.01:
-                                            continue
-                                    except Exception:
-                                        pass
-                                else:
-                                    if str(orig_val).strip().upper() == str(val_k).strip().upper():
-                                        continue
-                                celdas_cot_upd.append(gspread.Cell(row=gs_r, col=headers_c.index(col_k) + 1, value=val_k))
-
-                        if celdas_cot_upd:
-                            doc_upd = init_connection()
-                            ws_upd = doc_upd.worksheet("BD_COTIZACIONES")
-                            ws_upd.update_cells(celdas_cot_upd, value_input_option='USER_ENTERED')
-                            leer_cotizaciones_cache.clear()
-
-                    if btn_save_borrador:
-                        with st.spinner("Guardando borrador en BD_COTIZACIONES..."):
-                            guardar_cambios_mesa_en_sheet()
-                            st.success("✅ Cambios guardados y precios recalculados.")
-                            time.sleep(0.5)
-                            st.rerun()
-
-                    if btn_run_env:
-                        with st.spinner("Guardando tu selección antes de abrir el portal..."):
-                            guardar_cambios_mesa_en_sheet()
-                        guardar_cambios_mesa_en_sheet()
-            else:
-                st.info("No hay cotizaciones pendientes en la mesa. Presiona **🔎 1. Extraer Nuevas Cotizaciones del Portal**.")
-
-            if not df_hist_cot.empty:
-                with st.expander(f"📊 Historial de Cotizaciones Enviadas al Portal ({len(df_hist_cot)} partidas) — Marca para regresar a la mesa si requieres reenviar", expanded=False):
-                    df_hist_view = df_hist_cot.copy()
-                    df_hist_view['Reenviar_Bool'] = False
-                    cols_hist_ver = [
-                        c for c in [
-                            'Reenviar_Bool', 'Fecha_Extraccion', 'Siniestro', 'Marca', 'Vehiculo',
-                            'Modelo_Ano', 'Taller', 'Descripcion_Portal', 'Precio_Final_Enviar',
-                            'Origen_Portal', 'Codigo_Hub'
-                        ] if c in df_hist_view.columns
-                    ]
-                    ed_hist_cot = st.data_editor(
-                        df_hist_view[cols_hist_ver],
-                        hide_index=True,
-                        use_container_width=True,
-                        column_config={
-                            'Reenviar_Bool': st.column_config.CheckboxColumn("🔄 Reenviar", default=False, width="small"),
-                            'Precio_Final_Enviar': st.column_config.TextColumn("Precio Enviado", disabled=True),
-                            'Descripcion_Portal': st.column_config.TextColumn("Pieza", disabled=True)
-                        },
-                        disabled=[c for c in cols_hist_ver if c != 'Reenviar_Bool'],
-                        key="editor_historial_cot_reenvio"
-                    )
-                    seleccion_reenviar = ed_hist_cot[ed_hist_cot['Reenviar_Bool'] == True]
-                    if not seleccion_reenviar.empty:
-                        if st.button("♻️ Regresar Seleccionadas a la Mesa (Cambiar a PENDIENTE)", type="primary", key="btn_revivir_cot"):
-                            with st.spinner("Devolviendo partidas a la mesa de cotización..."):
-                                doc_rev = init_connection()
-                                ws_rev = doc_rev.worksheet("BD_COTIZACIONES")
-                                headers_rev = [str(h).strip() for h in datos_cot_ui[0]]
-                                idx_est_rev = headers_rev.index("Estatus_Cotizacion") + 1
-                                idx_val_rev = headers_rev.index("Validar_Envio") + 1
-                                celdas_rev = []
-                                for idx_sel in seleccion_reenviar.index:
-                                    gs_row_rev = int(df_hist_cot.loc[idx_sel, '_GS_Row'])
-                                    celdas_rev.append(gspread.Cell(row=gs_row_rev, col=idx_est_rev, value="PENDIENTE"))
-                                    celdas_rev.append(gspread.Cell(row=gs_row_rev, col=idx_val_rev, value="TRUE"))
-                                if celdas_rev:
-                                    ws_rev.update_cells(celdas_rev, value_input_option='USER_ENTERED')
-                                    leer_cotizaciones_cache.clear()
-                                    st.success("✅ Partida(s) devuelta(s) a la mesa listas para enviar.")
-                                    time.sleep(0.5)
-                                    st.rerun()
-        else:
-            st.info("Aún no existen registros en `BD_COTIZACIONES`. Presiona **🔎 1. Extraer Nuevas Cotizaciones del Portal**.")
-
-        if btn_run_ext or btn_run_env:
-            accion_flag = "--extraer" if btn_run_ext else "--enviar"
-            with st.spinner("Ejecutando robot cotizador en vivo..."):
-                try:
-                    with open("credentials.json", "w", encoding="utf-8") as f:
-                        f.write(st.secrets["google_credentials"])
-                    subprocess.run([sys.executable, "-m", "playwright", "install", "chromium"], check=False)
-
-                    env_cot = os.environ.copy()
-                    env_cot["PYTHONIOENCODING"] = "utf-8"
-                    env_cot["PYTHONUNBUFFERED"] = "1"
-
-                    proc_cot = subprocess.Popen(
-                        [sys.executable, "-u", "cotizador_multiasistencia.py", accion_flag, arg_vis_cot],
-                        stdout=subprocess.PIPE,
-                        stderr=subprocess.STDOUT,
-                        text=True,
-                        bufsize=1,
-                        env=env_cot,
-                        encoding="utf-8",
-                        errors="replace"
-                    )
-                    lineas_cot = []
-                    for linea_c in iter(proc_cot.stdout.readline, ''):
-                        if not linea_c:
-                            break
-                        lineas_cot.append(linea_c)
-                        consola_cot_vivo.code("".join(lineas_cot))
-
-                    proc_cot.stdout.close()
-                    proc_cot.wait()
-                    st.session_state['log_cotizador_ai'] = "".join(lineas_cot)
-                    if btn_run_ext:
-                        try:
-                            with open("credentials_fotos.json", "w", encoding="utf-8") as f_bg:
-                                f_bg.write(st.secrets["google_credentials"])
-                            subprocess.Popen(
-                                [sys.executable, "-u", "cotizador_multiasistencia.py", "--fotos-lote", "--oculto"],
-                                stdout=subprocess.DEVNULL,
-                                stderr=subprocess.DEVNULL,
-                                env=env_cot
-                            )
-                        except Exception:
-                            pass
-                    leer_cotizaciones_cache.clear()
-                    st.rerun()
-                finally:
-                    if os.path.exists("credentials.json"):
-                        os.remove("credentials.json")
-
-        if os.path.exists("evidencia_antes_grabar.png") or os.path.exists("evidencia_despues_grabar.png"):
-            with st.expander("📸 Ver Evidencia Visual de Chrome en el Portal (Antes y Después de Grabar)", expanded=True):
-                c_ev1, c_ev2 = st.columns(2)
-                if os.path.exists("evidencia_antes_grabar.png"):
-                    c_ev1.image("evidencia_antes_grabar.png", caption="1. Pliego llenado antes de presionar Grabar")
-                if os.path.exists("evidencia_despues_grabar.png"):
-                    c_ev2.image("evidencia_despues_grabar.png", caption="2. Respuesta del portal tras presionar Grabar")
-
-    # ==============================================================================
+# ==============================================================================
 # === [BLOQUE 10: MOTOR DE GUARDADO Y SINCRONIZACIÓN] ===
 # ==============================================================================
 trigger_rem = st.session_state.pop('trigger_remision_manual', None)

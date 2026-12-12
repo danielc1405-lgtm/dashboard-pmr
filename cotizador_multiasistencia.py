@@ -138,6 +138,7 @@ def cargar_configuracion_y_exclusiones(doc):
         "GEMINI_USAR_SEARCH": False,
         "ESTADOS_EXCLUIDOS": ["DURANGO", "DGO"],
         "TALLERES_AUTOSURTIDO": {"MAZDA LAS TORRES"},
+        "TALLERES_EXCLUIDOS": {"CALPEZ"},
         "DICCIONARIO_EXTRA": {},
         "PORTALES_BUSQUEDA": []
     }
@@ -159,6 +160,8 @@ def cargar_configuracion_y_exclusiones(doc):
                     config["GEMINI_USAR_SEARCH"] = v.upper() in ["TRUE", "SI", "1", "VERDADERO"]
                 elif k == "ESTADOS_EXCLUIDOS" and v:
                     config["ESTADOS_EXCLUIDOS"] = [x.strip().upper() for x in v.split(",") if x.strip()]
+                elif k == "TALLERES_EXCLUIDOS":
+                    config["TALLERES_EXCLUIDOS"] = {x.strip().upper() for x in v.split(",") if x.strip()}
                 elif k.startswith("ABREV_") and v:
                     config["DICCIONARIO_EXTRA"][k.replace("ABREV_", "").strip()] = v.upper()
                 elif k.startswith("PORTAL_") and v:
@@ -201,6 +204,9 @@ def es_siniestro_excluido(ciudad, estado, taller, cfg):
         for t_auto in cfg.get("TALLERES_AUTOSURTIDO", set()):
             if len(t_auto) >= 4 and (t_up == t_auto or t_auto in t_up or (len(t_up) >= 8 and t_up in t_auto)):
                 return True, f"Taller Auto Surtido ({t_up})"
+        for t_ex in cfg.get("TALLERES_EXCLUIDOS", set()):
+            if len(t_ex) >= 4 and (t_up == t_ex or t_ex in t_up or (len(t_up) >= 8 and t_up in t_ex)):
+                return True, f"Taller excluido ({t_up})"
 
     return False, ""
 
@@ -1313,9 +1319,124 @@ def ejecutar_envio_cotizaciones(modo_headless=True):
         ws_cot.update_cells(actualizar, value_input_option='USER_ENTERED')
         print(f"\n✅ {len(actualizar)} partidas marcadas como 'ENVIADA PORTAL'.")
 
+def extraer_fotos_siniestro_multi(siniestro_objetivo, modo_headless=True):
+    sin_obj = str(siniestro_objetivo or "").strip()
+    if not sin_obj:
+        print("⚠️ Debes indicar un número de siniestro.")
+        return
+
+    print(f"=== EXTRAYENDO FOTOS MULTIASISTENCIA: {sin_obj} ===")
+    modo_headless = verificar_headless_seguro(modo_headless)
+
+    try:
+        doc = conectar_sheets()
+        cfg = cargar_configuracion_y_exclusiones(doc)
+    except Exception as e_sh:
+        print(f"❌ [ERROR GOOGLE SHEETS]: {e_sh}")
+        return
+
+    carpeta_out = os.path.join("fotos_multi_tmp", re.sub(r'[^A-Za-z0-9_\-]', '_', sin_obj))
+    os.makedirs(carpeta_out, exist_ok=True)
+    for f_old in os.listdir(carpeta_out):
+        try:
+            os.remove(os.path.join(carpeta_out, f_old))
+        except Exception:
+            pass
+
+    descargadas = 0
+    with sync_playwright() as p:
+        browser = p.chromium.launch(headless=modo_headless, args=["--no-sandbox"])
+        ctx = browser.new_context(
+            user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+            viewport={"width": 1366, "height": 900},
+            locale="es-MX"
+        )
+        page = ctx.new_page()
+        page.on("dialog", lambda d: d.accept())
+
+        try:
+            page.goto(PORTAL_URL, timeout=45000)
+            page.fill("input[type='text']", cfg["MULTI_USER"])
+            page.fill("input[type='password']", cfg["MULTI_PASS"])
+            page.click("input[value='Aceptar'], button:has-text('Aceptar'), input[type='submit']")
+            time.sleep(3)
+
+            abrir_menu_cotizaciones(page)
+            time.sleep(3.0)
+
+            frame = obtener_frame_derecho(page, espera_seg=10)
+            loc_sin = frame.locator(f"a.cvi:has-text('{sin_obj}')")
+            if loc_sin.count() == 0:
+                print(f"⚠️ El siniestro {sin_obj} no aparece en la bandeja activa de Cotizaciones.")
+                return
+
+            loc_sin.first.click(timeout=10000)
+            time.sleep(2.2)
+
+            frame = obtener_frame_derecho(page, espera_seg=8)
+            loc_cot1 = frame.locator("a.cvi")
+            if loc_cot1.count() == 0:
+                print(f"⚠️ No se encontró cotización abierta para {sin_obj}.")
+                return
+
+            loc_cot1.first.click(timeout=10000)
+            time.sleep(2.5)
+
+            frame = obtener_frame_derecho(page, espera_seg=8)
+            btn_fotos = frame.locator("input[name='btnFotos'], input[value='Fotos']").first
+            if btn_fotos.count() == 0:
+                print(f"⚠️ No se encontró el botón 'Fotos' en el siniestro {sin_obj}.")
+                return
+
+            with ctx.expect_page(timeout=15000) as popup_info:
+                btn_fotos.click()
+            popup = popup_info.value
+            popup.wait_for_load_state("domcontentloaded", timeout=15000)
+            time.sleep(2.0)
+
+            rutas_img = popup.evaluate("""
+                () => {
+                    const out = [];
+                    const vistos = new Set();
+                    document.querySelectorAll("a[data-toggle='lightbox']").forEach(a => {
+                        const h = a.getAttribute('href') || '';
+                        if (h && !vistos.has(h)) { vistos.add(h); out.push(h); }
+                    });
+                    if (out.length === 0) {
+                        document.querySelectorAll("img.img-thumb-250, img[src*='temp/']").forEach(img => {
+                            const s = img.getAttribute('src') || '';
+                            if (s && !vistos.has(s)) { vistos.add(s); out.push(s); }
+                        });
+                    }
+                    return out;
+                }
+            """)
+
+            print(f"-> {len(rutas_img)} foto(s) detectadas en el portal para {sin_obj}.")
+            for idx_f, rel_url in enumerate(rutas_img, start=1):
+                url_abs = urllib.parse.urljoin(popup.url, rel_url)
+                resp = ctx.request.get(url_abs, timeout=20000)
+                if resp.status == 200:
+                    nombre_orig = os.path.basename(urllib.parse.urlparse(url_abs).path) or f"foto_{idx_f:02d}.jpg"
+                    nombre_limpio = re.sub(r'[^A-Za-z0-9._\-]', '_', nombre_orig)
+                    ruta_archivo = os.path.join(carpeta_out, f"{idx_f:02d}_{nombre_limpio}")
+                    with open(ruta_archivo, "wb") as f_img:
+                        f_img.write(resp.body())
+                    descargadas += 1
+
+            print(f"✅ Se descargaron {descargadas} foto(s) en {carpeta_out}")
+        except Exception as e_f:
+            print(f"❌ Error extrayendo fotos de {sin_obj}: {e_f}")
+        finally:
+            browser.close()
+
 if __name__ == "__main__":
     oculto = False if "--visual" in sys.argv else True
-    if "--enviar" in sys.argv:
+    if "--fotos" in sys.argv:
+        idx_f = sys.argv.index("--fotos")
+        sin_arg = sys.argv[idx_f + 1] if idx_f + 1 < len(sys.argv) else ""
+        extraer_fotos_siniestro_multi(sin_arg, modo_headless=oculto)
+    elif "--enviar" in sys.argv:
         ejecutar_envio_cotizaciones(modo_headless=oculto)
     else:
         ejecutar_extraccion_cotizaciones(modo_headless=oculto)

@@ -7702,6 +7702,8 @@ elif vista_actual == "🛠️ Cuartel General":
                             ["GEMINI_API_KEY", gem_key_in.strip(), "API Key de Google AI Studio para buscador web"],
                             ["TC_USD", str(tc_usd_in), "Tipo de cambio USD a MXN para eBay"]
                         ]
+                        if mapa_cfg_ui.get("TALLERES_EXCLUIDOS"):
+                            nuevas_filas_cfg.append(["TALLERES_EXCLUIDOS", mapa_cfg_ui["TALLERES_EXCLUIDOS"], "Talleres excluidos del cotizador"])
                         for _, r_pt in ed_portales_ui.iterrows():
                             pt_nom = str(r_pt.get("Nombre Portal", "")).strip().upper()
                             pt_url = str(r_pt.get("Dominio / URL", "")).strip().lower()
@@ -7810,6 +7812,56 @@ elif vista_actual == "🛠️ Cuartel General":
                 else: st.info("¡Todo al día!")
             except gspread.exceptions.WorksheetNotFound: st.error("⚠️ Crea la pestaña **BD_NOTAS** en Google Sheets.")
             except Exception as e: st.error(f"⚠️ Error al cargar notas: {e}")
+
+            st.markdown("---")
+            with st.container(border=True):
+                st.markdown("#### 🚫 Talleres Excluidos (Cotizador)")
+                st.caption("Agrega o elimina talleres que el bot debe ignorar automáticamente (ej. CALPEZ). Usa `+` para agregar o selecciona una fila y presiona Supr/Eliminar para quitarla.")
+
+                raw_talleres_ex = mapa_cfg_ui.get("TALLERES_EXCLUIDOS", "CALPEZ")
+                lista_talleres_ex = [t.strip().upper() for t in raw_talleres_ex.split(",") if t.strip()]
+                df_talleres_ex_base = pd.DataFrame([{"Taller Excluido": t} for t in lista_talleres_ex]) if lista_talleres_ex else pd.DataFrame([{"Taller Excluido": ""}])
+
+                ed_talleres_ex = st.data_editor(
+                    df_talleres_ex_base,
+                    num_rows="dynamic",
+                    use_container_width=True,
+                    hide_index=True,
+                    column_config={
+                        "Taller Excluido": st.column_config.TextColumn("🏢 Nombre del Taller (o palabra clave)", width="large")
+                    },
+                    key="ed_talleres_excluidos_cg"
+                )
+
+                if st.button("💾 Guardar Talleres Excluidos", type="primary", use_container_width=True, key="btn_save_talleres_ex"):
+                    try:
+                        talleres_limpios = []
+                        for _, r_tx in ed_talleres_ex.iterrows():
+                            val_tx = str(r_tx.get("Taller Excluido", "")).strip().upper()
+                            if val_tx and val_tx not in ["NAN", "NONE"] and val_tx not in talleres_limpios:
+                                talleres_limpios.append(val_tx)
+
+                        valor_guardar_tx = ", ".join(talleres_limpios)
+                        doc_tx = init_connection()
+                        ws_tx = doc_tx.worksheet("BD_CONFIG_BOTS")
+                        datos_tx = ws_tx.get_all_values()
+                        fila_encontrada = -1
+                        for idx_f, fila_f in enumerate(datos_tx[1:], start=2):
+                            if fila_f and str(fila_f[0]).strip().upper() == "TALLERES_EXCLUIDOS":
+                                fila_encontrada = idx_f
+                                break
+
+                        if fila_encontrada != -1:
+                            ws_tx.update_cell(fila_encontrada, 2, valor_guardar_tx)
+                        else:
+                            ws_tx.append_row(["TALLERES_EXCLUIDOS", valor_guardar_tx, "Talleres excluidos del cotizador"], value_input_option='USER_ENTERED')
+
+                        leer_config_bots_seguro.clear()
+                        st.success(f"✅ Lista actualizada ({len(talleres_limpios)} taller(es) excluido(s)).")
+                        time.sleep(0.6)
+                        st.rerun()
+                    except Exception as e_tx:
+                        st.error(f"Error al guardar talleres excluidos: {e_tx}")
 
     # =========================================================================
     # PESTAÑA 3: MÓDULO DE PRÉSTAMOS A EMPLEADOS
@@ -8118,6 +8170,74 @@ elif vista_actual == "🛠️ Cuartel General":
                         format_func=lambda x: mapa_etiquetas_sin.get(x, x),
                         key="sel_siniestro_cot_ui"
                     )
+
+                # --- VISOR DE FOTOS BAJO DEMANDA (MULTIASISTENCIA) ---
+                c_ft1, c_ft2 = st.columns([2.2, 1.0], vertical_alignment="bottom")
+                with c_ft1:
+                    opciones_fotos_m = [k for k in mapa_etiquetas_sin.keys() if k != "Todos"]
+                    idx_def_ft = opciones_fotos_m.index(sin_cot_sel) if sin_cot_sel in opciones_fotos_m else 0
+                    sin_foto_m = st.selectbox(
+                        "📸 Siniestro para consultar fotos en portal:",
+                        options=opciones_fotos_m,
+                        index=idx_def_ft,
+                        format_func=lambda x: mapa_etiquetas_sin.get(x, x),
+                        key="sel_foto_multi_ui"
+                    )
+                with c_ft2:
+                    btn_traer_fotos_m = st.button("📸 Extraer / Ver Fotos", use_container_width=True, key="btn_fotos_multi_ui")
+
+                if btn_traer_fotos_m and sin_foto_m:
+                    with st.spinner(f"Descargando fotos de {sin_foto_m} desde Multiasistencia..."):
+                        try:
+                            with open("credentials.json", "w", encoding="utf-8") as f:
+                                f.write(st.secrets["google_credentials"])
+                            subprocess.run([sys.executable, "-m", "playwright", "install", "chromium"], check=False)
+                            env_ft = os.environ.copy()
+                            env_ft["PYTHONIOENCODING"] = "utf-8"
+                            res_ft = subprocess.run(
+                                [sys.executable, "-u", "cotizador_multiasistencia.py", "--fotos", str(sin_foto_m), arg_vis_cot],
+                                capture_output=True, text=True, env=env_ft, encoding="utf-8", errors="replace"
+                            )
+                            st.session_state["log_cotizador_ai"] = res_ft.stdout
+                            st.session_state["sin_fotos_multi_activo"] = str(sin_foto_m)
+                        finally:
+                            if os.path.exists("credentials.json"):
+                                os.remove("credentials.json")
+
+                sin_ft_mostrar = st.session_state.get("sin_fotos_multi_activo")
+                if sin_ft_mostrar:
+                    carpeta_ft_m = os.path.join("fotos_multi_tmp", re.sub(r'[^A-Za-z0-9_\-]', '_', sin_ft_mostrar))
+                    archivos_ft_m = sorted([
+                        os.path.join(carpeta_ft_m, fn) for fn in os.listdir(carpeta_ft_m)
+                        if fn.lower().endswith((".jpg", ".jpeg", ".png", ".webp"))
+                    ]) if os.path.isdir(carpeta_ft_m) else []
+
+                    with st.expander(f"🖼️ Galería de Fotos — Siniestro {sin_ft_mostrar} ({len(archivos_ft_m)} foto(s))", expanded=True):
+                        if archivos_ft_m:
+                            import zipfile
+                            buf_zip_m = io.BytesIO()
+                            with zipfile.ZipFile(buf_zip_m, "w", zipfile.ZIP_DEFLATED) as zf:
+                                for r_img in archivos_ft_m:
+                                    zf.write(r_img, arcname=os.path.basename(r_img))
+                            c_z1, c_z2 = st.columns([1.5, 1.0])
+                            c_z1.download_button(
+                                label=f"📦 Descargar ZIP ({len(archivos_ft_m)} fotos)",
+                                data=buf_zip_m.getvalue(),
+                                file_name=f"Fotos_Multi_{sin_ft_mostrar}.zip",
+                                mime="application/zip",
+                                type="primary",
+                                use_container_width=True,
+                                key=f"dl_zip_multi_{sin_ft_mostrar}"
+                            )
+                            if c_z2.button("❌ Cerrar Galería", use_container_width=True, key="btn_cerrar_gal_m"):
+                                st.session_state.pop("sin_fotos_multi_activo", None)
+                                st.rerun()
+
+                            cols_gal = st.columns(3)
+                            for i_img, ruta_img in enumerate(archivos_ft_m):
+                                cols_gal[i_img % 3].image(ruta_img, caption=os.path.basename(ruta_img), use_container_width=True)
+                        else:
+                            st.warning(f"No se encontraron fotos descargadas para {sin_ft_mostrar}. Revisa la bitácora del robot.")
 
                 df_vista_cot = df_pend_cot.copy()
                 if marcas_sel:

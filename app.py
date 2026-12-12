@@ -1525,8 +1525,8 @@ with col_logo:
 
 with col_derecha:
     vista_actual = st.radio("Navegación", opciones_menu, horizontal=True, label_visibility="collapsed")
-    col_espacio, col_aseg, col_btn_dir, col_btn_fot, col_btn_ref, col_btn_pop, col_btn_gua = st.columns(
-        [2.9, 1.4, 0.95, 0.95, 0.45, 0.45, 1.0], vertical_alignment="center"
+    col_espacio, col_aseg, col_btn_dir, col_btn_cot, col_btn_tar, col_btn_ref, col_btn_pop, col_btn_gua = st.columns(
+        [1.9, 1.4, 0.95, 0.95, 1.0, 0.45, 0.45, 1.0], vertical_alignment="center"
     )
 
 with col_aseg:
@@ -3371,12 +3371,20 @@ with col_btn_fot:
         abrir_visor_fotos_inpart()
 
 
+import urllib.parse
+usr_q_bar = urllib.parse.quote(str(st.session_state.get('usuario_actual', '')))
+
+with col_btn_cot:
+    st.link_button("⚡ Cotizador", url=f"?vista=cotizador&usr={usr_q_bar}", help="Abrir Cotizador Multi y GNP en ventana independiente", use_container_width=True)
+
+pendientes_badge = contar_tareas_pendientes(usuario_activo)
+lbl_btn_tar = f"💬 Tareas ({pendientes_badge})" if pendientes_badge > 0 else "💬 Tareas"
+with col_btn_tar:
+    st.link_button(lbl_btn_tar, url=f"?vista=tareas&usr={usr_q_bar}", type="primary" if pendientes_badge > 0 else "secondary", help="Abrir Centro de Tareas en ventana independiente", use_container_width=True)
+
 with col_btn_gua:
     btn_guardar = st.button("💾 Guardar", type="primary", use_container_width=True)
     espacio_spinner = st.empty()
-
-# Renderizar el Centro de Tareas Flotante (Abierto o Minimizado en esquina inferior derecha)
-renderizar_widget_tareas_flotante()
 
 
 # ==============================================================================

@@ -8187,22 +8187,29 @@ elif vista_actual == "🛠️ Cuartel General":
                     btn_traer_fotos_m = st.button("📸 Extraer / Ver Fotos", use_container_width=True, key="btn_fotos_multi_ui")
 
                 if btn_traer_fotos_m and sin_foto_m:
-                    with st.spinner(f"Descargando fotos de {sin_foto_m} desde Multiasistencia..."):
-                        try:
-                            with open("credentials.json", "w", encoding="utf-8") as f:
-                                f.write(st.secrets["google_credentials"])
-                            subprocess.run([sys.executable, "-m", "playwright", "install", "chromium"], check=False)
-                            env_ft = os.environ.copy()
-                            env_ft["PYTHONIOENCODING"] = "utf-8"
-                            res_ft = subprocess.run(
-                                [sys.executable, "-u", "cotizador_multiasistencia.py", "--fotos", str(sin_foto_m), arg_vis_cot],
-                                capture_output=True, text=True, env=env_ft, encoding="utf-8", errors="replace"
-                            )
-                            st.session_state["log_cotizador_ai"] = res_ft.stdout
-                            st.session_state["sin_fotos_multi_activo"] = str(sin_foto_m)
-                        finally:
-                            if os.path.exists("credentials.json"):
-                                os.remove("credentials.json")
+                    carpeta_chk_ui = os.path.join("fotos_multi_tmp", re.sub(r'[^A-Za-z0-9_\-]', '_', str(sin_foto_m)))
+                    fotos_en_cache = os.path.isdir(carpeta_chk_ui) and any(
+                        fn.lower().endswith((".jpg", ".jpeg", ".png", ".webp")) for fn in os.listdir(carpeta_chk_ui)
+                    )
+                    if fotos_en_cache:
+                        st.session_state["sin_fotos_multi_activo"] = str(sin_foto_m)
+                    else:
+                        with st.spinner(f"Descargando fotos de {sin_foto_m} desde Multiasistencia..."):
+                            try:
+                                with open("credentials.json", "w", encoding="utf-8") as f:
+                                    f.write(st.secrets["google_credentials"])
+                                subprocess.run([sys.executable, "-m", "playwright", "install", "chromium"], check=False)
+                                env_ft = os.environ.copy()
+                                env_ft["PYTHONIOENCODING"] = "utf-8"
+                                res_ft = subprocess.run(
+                                    [sys.executable, "-u", "cotizador_multiasistencia.py", "--fotos", str(sin_foto_m), arg_vis_cot],
+                                    capture_output=True, text=True, env=env_ft, encoding="utf-8", errors="replace"
+                                )
+                                st.session_state["log_cotizador_ai"] = res_ft.stdout
+                                st.session_state["sin_fotos_multi_activo"] = str(sin_foto_m)
+                            finally:
+                                if os.path.exists("credentials.json"):
+                                    os.remove("credentials.json")
 
                 sin_ft_mostrar = st.session_state.get("sin_fotos_multi_activo")
                 if sin_ft_mostrar:
@@ -8506,6 +8513,18 @@ elif vista_actual == "🛠️ Cuartel General":
                     proc_cot.stdout.close()
                     proc_cot.wait()
                     st.session_state['log_cotizador_ai'] = "".join(lineas_cot)
+                    if btn_run_ext:
+                        try:
+                            with open("credentials_fotos.json", "w", encoding="utf-8") as f_bg:
+                                f_bg.write(st.secrets["google_credentials"])
+                            subprocess.Popen(
+                                [sys.executable, "-u", "cotizador_multiasistencia.py", "--fotos-lote", "--oculto"],
+                                stdout=subprocess.DEVNULL,
+                                stderr=subprocess.DEVNULL,
+                                env=env_cot
+                            )
+                        except Exception:
+                            pass
                     leer_cotizaciones_cache.clear()
                     st.rerun()
                 finally:

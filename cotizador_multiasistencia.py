@@ -123,9 +123,10 @@ def normalizar_pieza_para_match(desc_raw):
             out.append(p_s)
     return re.sub(r'\s+', ' ', " ".join(out)).strip()
 
-def conectar_sheets():
+def conectar_sheets(archivo_cred='credentials.json'):
     scopes = ['https://www.googleapis.com/auth/spreadsheets', 'https://www.googleapis.com/auth/drive']
-    credenciales = Credentials.from_service_account_file('credentials.json', scopes=scopes)
+    ruta_c = archivo_cred if os.path.exists(archivo_cred) else 'credentials.json'
+    credenciales = Credentials.from_service_account_file(ruta_c, scopes=scopes)
     cliente = gspread.authorize(credenciales)
     return cliente.open_by_key(SHEET_ID)
 
@@ -1305,6 +1306,10 @@ def ejecutar_envio_cotizaciones(modo_headless=True):
                             print(f"   💾 Siniestro {sin} GRABADO exitosamente en el portal.")
                             for it in inyectadas:
                                 actualizar.append(gspread.Cell(row=it['gs_row'], col=idx_est + 1, value="ENVIADA PORTAL"))
+                            import shutil
+                            carpeta_limp = os.path.join("fotos_multi_tmp", re.sub(r'[^A-Za-z0-9_\-]', '_', str(sin)))
+                            if os.path.isdir(carpeta_limp):
+                                shutil.rmtree(carpeta_limp, ignore_errors=True)
                         else:
                             print(f"   ❌ El portal rechazó el guardado con la alerta: {ultimo_dialogo['error']}")
 
@@ -1362,12 +1367,24 @@ def extraer_fotos_siniestro_multi(siniestro_objetivo, modo_headless=True):
             time.sleep(3)
 
             abrir_menu_cotizaciones(page)
-            time.sleep(3.0)
+            time.sleep(2.0)
 
-            frame = obtener_frame_derecho(page, espera_seg=10)
+            frame = obtener_frame_derecho(page, espera_seg=12)
+            try:
+                frame.wait_for_selector("a.cvi", timeout=15000)
+            except Exception:
+                abrir_menu_cotizaciones(page)
+                time.sleep(3.0)
+                frame = obtener_frame_derecho(page, espera_seg=12)
+                try:
+                    frame.wait_for_selector("a.cvi", timeout=15000)
+                except Exception:
+                    pass
+
             loc_sin = frame.locator(f"a.cvi:has-text('{sin_obj}')")
             if loc_sin.count() == 0:
-                print(f"⚠️ El siniestro {sin_obj} no aparece en la bandeja activa de Cotizaciones.")
+                total_vis = frame.locator("a.cvi").count()
+                print(f"⚠️ El siniestro {sin_obj} no aparece en la bandeja activa (enlaces detectados en tabla: {total_vis}).")
                 return
 
             loc_sin.first.click(timeout=10000)
@@ -1438,9 +1455,153 @@ def extraer_fotos_siniestro_multi(siniestro_objetivo, modo_headless=True):
         finally:
             browser.close()
 
+    def extraer_fotos_lote_multi(modo_headless=True):
+    print("=== INICIANDO DESCARGA DE FOTOS EN SEGUNDO PLANO (CACHÉ) ===")
+    modo_headless = verificar_headless_seguro(modo_headless)
+    cred_bg = "credentials_fotos.json" if os.path.exists("credentials_fotos.json") else "credentials.json"
+
+    try:
+        doc = conectar_sheets(cred_bg)
+        cfg = cargar_configuracion_y_exclusiones(doc)
+        ws_cot = obtener_ws_cotizaciones(doc)
+        datos = ws_cot.get_all_values()
+        if len(datos) <= 1:
+            return
+        headers = [str(h).strip() for h in datos[0]]
+        idx_sin = headers.index("Siniestro")
+        idx_est = headers.index("Estatus_Cotizacion")
+
+        pendientes = []
+        for r in datos[1:]:
+            if len(r) > max(idx_sin, idx_est) and str(r[idx_est]).strip().upper() == "PENDIENTE":
+                s_val = str(r[idx_sin]).strip()
+                if s_val and s_val not in pendientes:
+                    carpeta_chk = os.path.join("fotos_multi_tmp", re.sub(r'[^A-Za-z0-9_\-]', '_', s_val))
+                    ya_tiene = os.path.isdir(carpeta_chk) and any(
+                        fn.lower().endswith((".jpg", ".jpeg", ".png", ".webp")) for fn in os.listdir(carpeta_chk)
+                    )
+                    if not ya_tiene:
+                        pendientes.append(s_val)
+
+        if not pendientes:
+            print("✅ Todos los siniestros pendientes ya tienen fotos en caché.")
+            return
+
+        print(f"-> Descargando fotos en caché para {len(pendientes)} siniestro(s)...")
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=modo_headless, args=["--no-sandbox"])
+            ctx = browser.new_context(
+                user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+                viewport={"width": 1366, "height": 900},
+                locale="es-MX"
+            )
+            page = ctx.new_page()
+            page.on("dialog", lambda d: d.accept())
+
+            try:
+                page.goto(PORTAL_URL, timeout=45000)
+                page.fill("input[type='text']", cfg["MULTI_USER"])
+                page.fill("input[type='password']", cfg["MULTI_PASS"])
+                page.click("input[value='Aceptar'], button:has-text('Aceptar'), input[type='submit']")
+                time.sleep(3)
+
+                abrir_menu_cotizaciones(page)
+                time.sleep(3.0)
+
+                for sin_obj in pendientes:
+                    try:
+                        frame = obtener_frame_derecho(page, espera_seg=8)
+                        loc_sin = frame.locator(f"a.cvi:has-text('{sin_obj}')")
+                        if loc_sin.count() == 0:
+                            abrir_menu_cotizaciones(page)
+                            time.sleep(2.5)
+                            frame = obtener_frame_derecho(page, espera_seg=8)
+                            loc_sin = frame.locator(f"a.cvi:has-text('{sin_obj}')")
+                            if loc_sin.count() == 0:
+                                continue
+
+                        loc_sin.first.click(timeout=10000)
+                        time.sleep(2.0)
+
+                        frame = obtener_frame_derecho(page, espera_seg=8)
+                        loc_cot1 = frame.locator("a.cvi")
+                        if loc_cot1.count() == 0:
+                            regresar_a_lista_siniestros(page, frame)
+                            continue
+
+                        loc_cot1.first.click(timeout=10000)
+                        time.sleep(2.2)
+
+                        frame = obtener_frame_derecho(page, espera_seg=8)
+                        btn_fotos = frame.locator("input[name='btnFotos'], input[value='Fotos']").first
+                        if btn_fotos.count() == 0:
+                            regresar_a_lista_siniestros(page, frame)
+                            continue
+
+                        with ctx.expect_page(timeout=20000) as popup_info:
+                            btn_fotos.click()
+                        popup = popup_info.value
+                        try:
+                            popup.wait_for_selector(
+                                "a[data-toggle='lightbox'], img.img-thumb-250, img[src*='temp/'], h3:has-text('Fotos del Siniestro')",
+                                timeout=60000
+                            )
+                            popup.wait_for_load_state("domcontentloaded", timeout=15000)
+                            time.sleep(1.0)
+                        except Exception:
+                            pass
+
+                        rutas_img = popup.evaluate("""
+                            () => {
+                                const out = [];
+                                const vistos = new Set();
+                                document.querySelectorAll("a[data-toggle='lightbox']").forEach(a => {
+                                    const h = a.getAttribute('href') || '';
+                                    if (h && !vistos.has(h)) { vistos.add(h); out.push(h); }
+                                });
+                                if (out.length === 0) {
+                                    document.querySelectorAll("img.img-thumb-250, img[src*='temp/']").forEach(img => {
+                                        const s = img.getAttribute('src') || '';
+                                        if (s && !vistos.has(s)) { vistos.add(s); out.push(s); }
+                                    });
+                                }
+                                return out;
+                            }
+                        """)
+
+                        if rutas_img:
+                            carpeta_out = os.path.join("fotos_multi_tmp", re.sub(r'[^A-Za-z0-9_\-]', '_', sin_obj))
+                            os.makedirs(carpeta_out, exist_ok=True)
+                            for idx_f, rel_url in enumerate(rutas_img, start=1):
+                                url_abs = urllib.parse.urljoin(popup.url, rel_url)
+                                resp = ctx.request.get(url_abs, timeout=20000)
+                                if resp.status == 200:
+                                    nombre_orig = os.path.basename(urllib.parse.urlparse(url_abs).path) or f"foto_{idx_f:02d}.jpg"
+                                    nombre_limpio = re.sub(r'[^A-Za-z0-9._\-]', '_', nombre_orig)
+                                    with open(os.path.join(carpeta_out, f"{idx_f:02d}_{nombre_limpio}"), "wb") as f_img:
+                                        f_img.write(resp.body())
+
+                        try:
+                            popup.close()
+                        except Exception:
+                            pass
+                        regresar_a_lista_siniestros(page, frame)
+                    except Exception:
+                        regresar_a_lista_siniestros(page, obtener_frame_derecho(page, espera_seg=5))
+            finally:
+                browser.close()
+    finally:
+        if os.path.exists("credentials_fotos.json"):
+            try:
+                os.remove("credentials_fotos.json")
+            except Exception:
+                pass
+
 if __name__ == "__main__":
     oculto = False if "--visual" in sys.argv else True
-    if "--fotos" in sys.argv:
+    if "--fotos-lote" in sys.argv:
+        extraer_fotos_lote_multi(modo_headless=oculto)
+    elif "--fotos" in sys.argv:
         idx_f = sys.argv.index("--fotos")
         sin_arg = sys.argv[idx_f + 1] if idx_f + 1 < len(sys.argv) else ""
         extraer_fotos_siniestro_multi(sin_arg, modo_headless=oculto)

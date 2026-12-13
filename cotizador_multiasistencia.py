@@ -724,8 +724,8 @@ def obtener_ws_cotizaciones(doc):
         ws.append_row(ENCABEZADOS_COT, value_input_option='USER_ENTERED')
     return ws
 
-def abrir_menu_cotizaciones(page):
-    # 1. Enlace exacto 'Cotizaciones' del menú lateral (evita 'Cotizaciones contestadas' o 'Por Cotizacion')
+def abrir_menu_cotizaciones(page, preferir_js=False):
+    # 1. Si ya estamos dentro de main_action.do, clic exacto al menú lateral 'Cotizaciones'
     for f in page.frames:
         try:
             loc = f.locator("xpath=//a[normalize-space()='Cotizaciones']").first
@@ -734,24 +734,39 @@ def abrir_menu_cotizaciones(page):
                 return True
         except Exception:
             pass
-    # 2. Panel inicial login_action.do ('Cotizaciones : 13')
+
+    # 2. Opción directa por JS del portal (submitForm)
+    def intentar_js():
+        for f in [page.main_frame] + page.frames:
+            try:
+                if f.evaluate("() => typeof submitForm === 'function'"):
+                    f.evaluate("submitForm('main_action.do','quotation_list_action.do')")
+                    return True
+            except Exception:
+                pass
+        return False
+
+    if preferir_js and intentar_js():
+        return True
+
+    # 3. En login_action.do: clic estricto SOLO a enlace, botón o elemento hoja (nunca <td> padre)
+    selectores_estrictos = [
+        "xpath=//a[contains(normalize-space(), 'Cotizaciones :') or contains(normalize-space(), 'Cotizaciones:')]",
+        "xpath=//input[contains(@value, 'Cotizaciones')]",
+        "xpath=//button[contains(normalize-space(), 'Cotizaciones')]",
+        "xpath=//*[not(*) and (contains(normalize-space(), 'Cotizaciones :') or contains(normalize-space(), 'Cotizaciones:'))]"
+    ]
     for f in [page.main_frame] + page.frames:
-        try:
-            loc_res = f.locator("a:has-text('Cotizaciones :'), td:has-text('Cotizaciones :')").first
-            if loc_res.count() > 0:
-                loc_res.click(timeout=6000)
-                return True
-        except Exception:
-            pass
-    # 3. Respaldo directo por función JS del portal
-    for f in [page.main_frame] + page.frames:
-        try:
-            if f.evaluate("() => typeof submitForm === 'function'"):
-                f.evaluate("submitForm('main_action.do','quotation_list_action.do')")
-                return True
-        except Exception:
-            pass
-    return False
+        for sel in selectores_estrictos:
+            try:
+                loc_res = f.locator(sel).first
+                if loc_res.count() > 0:
+                    loc_res.click(timeout=6000)
+                    return True
+            except Exception:
+                pass
+
+    return intentar_js()
 
 def iniciar_sesion_y_abrir_bandeja(page, cfg):
     page.goto(PORTAL_URL, timeout=45000, wait_until="domcontentloaded")
@@ -772,12 +787,12 @@ def iniciar_sesion_y_abrir_bandeja(page, cfg):
     frame = page.main_frame
     lista_siniestros = []
     for intento in range(1, 3):
-        abrir_menu_cotizaciones(page)
+        abrir_menu_cotizaciones(page, preferir_js=(intento == 2))
         try:
             page.wait_for_load_state("networkidle", timeout=12000)
         except Exception:
             pass
-        time.sleep(2.0)
+        time.sleep(2.5)
 
         frame = obtener_frame_derecho(page, espera_seg=12)
         try:
@@ -807,11 +822,22 @@ def iniciar_sesion_y_abrir_bandeja(page, cfg):
         if lista_siniestros:
             break
         if intento == 1:
-            print("   ⏳ Bandeja sin enlaces en el primer intento; reintentando abrir Cotizaciones...")
+            print("   ⏳ Bandeja sin enlaces en el primer intento; reintentando abrir Cotizaciones vía JS...")
 
     if not lista_siniestros:
         nombres_f = [f"{fr.name or 'main'}:{fr.url}" for fr in page.frames]
-        print(f"   🔎 Diagnóstico portal -> URL: {page.url} | Frames: {nombres_f}")
+        try:
+            html_cot = page.evaluate("""
+                () => {
+                    const els = Array.from(document.querySelectorAll('a, button, input, td, div, span')).filter(el =>
+                        (el.innerText || el.value || '').includes('Cotizaciones') && el.children.length <= 2
+                    );
+                    return els.slice(0, 4).map(el => el.outerHTML.slice(0, 180));
+                }
+            """)
+        except Exception:
+            html_cot = []
+        print(f"   🔎 Diagnóstico portal -> URL: {page.url} | Frames: {nombres_f} | HTML: {html_cot}")
 
     return frame, lista_siniestros
 

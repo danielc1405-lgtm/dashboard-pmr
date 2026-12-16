@@ -3525,12 +3525,15 @@ if st.query_params.get("vista") == "cotizador":
 
         if btn_dep_m:
             with st.spinner("Revisando bandeja del portal para archivar cotizaciones cerradas..."):
+                ruta_cred_dep = ""
                 try:
-                    with open("credentials.json", "w", encoding="utf-8") as f:
-                        f.write(st.secrets["google_credentials"])
                     subprocess.run([sys.executable, "-m", "playwright", "install", "chromium"], check=False)
+                    with tempfile.NamedTemporaryFile(mode="w", suffix=".json", prefix="cred_dep_", delete=False, encoding="utf-8") as f_c:
+                        f_c.write(st.secrets["google_credentials"])
+                        ruta_cred_dep = f_c.name
                     env_dep = os.environ.copy()
                     env_dep["PYTHONIOENCODING"] = "utf-8"
+                    env_dep["PMR_CREDS_FILE"] = ruta_cred_dep
                     res_dep = subprocess.run(
                         [sys.executable, "-u", "cotizador_multiasistencia.py", "--depurar", arg_vis_cot],
                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env_dep, encoding="utf-8", errors="replace"
@@ -3538,8 +3541,8 @@ if st.query_params.get("vista") == "cotizador":
                     st.session_state["log_cotizador_ai"] = res_dep.stdout or f"⚠️ Sin salida (código {res_dep.returncode})."
                     leer_cotizaciones_win_cache.clear()
                 finally:
-                    if os.path.exists("credentials.json"):
-                        os.remove("credentials.json")
+                    if ruta_cred_dep and os.path.exists(ruta_cred_dep):
+                        os.remove(ruta_cred_dep)
             st.rerun()
 
         if btn_pdf_m:
@@ -3939,14 +3942,17 @@ if st.query_params.get("vista") == "cotizador":
             else:
                 accion_flag = "--extraer" if btn_run_ext else "--enviar"
                 with st.spinner("Ejecutando robot cotizador en vivo..."):
+                    ruta_cred_cot = ""
                     try:
-                        with open("credentials.json", "w", encoding="utf-8") as f:
-                            f.write(st.secrets["google_credentials"])
                         subprocess.run([sys.executable, "-m", "playwright", "install", "chromium"], check=False)
+                        with tempfile.NamedTemporaryFile(mode="w", suffix=".json", prefix="cred_cot_", delete=False, encoding="utf-8") as f_c:
+                            f_c.write(st.secrets["google_credentials"])
+                            ruta_cred_cot = f_c.name
 
                         env_cot = os.environ.copy()
                         env_cot["PYTHONIOENCODING"] = "utf-8"
                         env_cot["PYTHONUNBUFFERED"] = "1"
+                        env_cot["PMR_CREDS_FILE"] = ruta_cred_cot
 
                         proc_cot = subprocess.Popen(
                             [sys.executable, "-u", "cotizador_multiasistencia.py", accion_flag, arg_vis_cot],
@@ -3972,19 +3978,21 @@ if st.query_params.get("vista") == "cotizador":
                             try:
                                 with open("credentials_fotos.json", "w", encoding="utf-8") as f_bg:
                                     f_bg.write(st.secrets["google_credentials"])
+                                env_bg = env_cot.copy()
+                                env_bg.pop("PMR_CREDS_FILE", None)
                                 subprocess.Popen(
                                     [sys.executable, "-u", "cotizador_multiasistencia.py", "--fotos-lote", "--oculto"],
                                     stdout=subprocess.DEVNULL,
                                     stderr=subprocess.DEVNULL,
-                                    env=env_cot
+                                    env=env_bg
                                 )
                             except Exception:
                                 pass
                         leer_cotizaciones_win_cache.clear()
                         st.rerun()
                     finally:
-                        if os.path.exists("credentials.json"):
-                            os.remove("credentials.json")
+                        if ruta_cred_cot and os.path.exists(ruta_cred_cot):
+                            os.remove(ruta_cred_cot)
 
     # =========================================================================
     # PESTAÑA 2: GNP (INPART) — HOMOLOGADA + VISOR DE FOTOS INTEGRADO
@@ -7840,16 +7848,31 @@ elif vista_actual == "🔍 Consultas":
                                 filas_nuevas_uni = []; filas_nuevas_hist = []
                                 encabezados_uni = [str(x).strip() for x in datos_uni[0]]; encabezados_hist = [str(x).strip() for x in datos_hist[0]]
                                 
-                                def crear_fila_clon(encabezados, index_en_bd, datos_matriz):
-                                    if not index_en_bd or index_en_bd > len(datos_matriz): return [""] * len(encabezados)
-                                    fila_original = datos_matriz[index_en_bd - 1].copy()
-                                    while len(fila_original) < len(encabezados): fila_original.append("")
-                                    for idx, h in enumerate(encabezados):
-                                        h_up = str(h).strip().upper()
-                                        if "ESTATUS" in h_up or "STATUS" in h_up: fila_original[idx] = "POR CONFIRMAR"
-                                        elif "DESCRIPCIÓN" in h_up or "DESCRIPCION" in h_up or "REFACCI" in h_up: fila_original[idx] = f"{str(fila_original[idx]).strip()} (CAMBIO)"
-                                        elif any(x in h_up for x in ["FECHA", "VENCIMIENTO", "PROMESA", "GUIA", "PAQUETERIA", "REMISION", "ASIGNAC"]): fila_original[idx] = ""
-                                    return fila_original
+                                def crear_fila_clon(encabezados, index_en_bd, datos_matriz, encabezados_destino=None):
+                                    dest_headers = encabezados_destino if encabezados_destino else encabezados
+                                    if not index_en_bd or index_en_bd > len(datos_matriz): return [""] * len(dest_headers)
+                                    fila_src = datos_matriz[index_en_bd - 1].copy()
+                                    while len(fila_src) < len(encabezados): fila_src.append("")
+
+                                    def _norm_h(txt):
+                                        s = str(txt).strip().upper()
+                                        for a, b in [("Á", "A"), ("É", "E"), ("Í", "I"), ("Ó", "O"), ("Ú", "U")]:
+                                            s = s.replace(a, b)
+                                        return s
+
+                                    mapa_src = {_norm_h(h): fila_src[i] for i, h in enumerate(encabezados)}
+                                    fila_clon = [mapa_src.get(_norm_h(h), "") for h in dest_headers]
+
+                                    for idx, h in enumerate(dest_headers):
+                                        h_norm = _norm_h(h)
+                                        if any(x in h_norm for x in ["ESTATUS ENV", "STATUS ENV", "RASTREO", "FECHA", "VENCIMIENTO", "PROMESA", "GUIA", "PAQUETER", "REMIS", "FOLIO", "ASIGNAC", "FACTUR"]):
+                                            fila_clon[idx] = ""
+                                        elif ("ESTATUS" in h_norm or "STATUS" in h_norm) and not any(exc in h_norm for exc in ["ENV", "PAGO"]):
+                                            fila_clon[idx] = "POR CONFIRMAR"
+                                        elif any(x in h_norm for x in ["DESCRIPCI", "REFACCI"]):
+                                            desc_base = str(fila_clon[idx]).strip()
+                                            fila_clon[idx] = desc_base if "(CAMBIO)" in desc_base.upper() else f"{desc_base} (CAMBIO)"
+                                    return fila_clon
 
                                 for index, row_orig in df_edit.iterrows():
                                     row_mod = df_modificado.loc[index]
@@ -7864,9 +7887,9 @@ elif vista_actual == "🔍 Consultas":
                                             if fila_en_hist and col_estatus in encabezados_hist: celdas_a_actualizar_hist.append(gspread.Cell(row=fila_en_hist, col=encabezados_hist.index(col_estatus) + 1, value="EN PROCESO DE RECOLECCIÓN"))
                                             # El clon (CAMBIO) es un pedido nuevo activo: SOLO debe insertarse en BD_UNIFICADA
                                             if fila_en_uni:
-                                                filas_nuevas_uni.append(crear_fila_clon(encabezados_uni, fila_en_uni, datos_uni))
+                                                filas_nuevas_uni.append(crear_fila_clon(encabezados_uni, fila_en_uni, datos_uni, encabezados_uni))
                                             elif fila_en_hist:
-                                                filas_nuevas_uni.append(crear_fila_clon(encabezados_hist, fila_en_hist, datos_hist))
+                                                filas_nuevas_uni.append(crear_fila_clon(encabezados_hist, fila_en_hist, datos_hist, encabezados_uni))
                                         else:
                                             for c in cols_dios:
                                                 if str(row_orig[c]) != str(row_mod[c]):

@@ -791,7 +791,7 @@ def abrir_menu_cotizaciones(page, preferir_js=False, forzar_recarga_frame=False)
             pass
     return False
 
-def iniciar_sesion_y_abrir_bandeja(page, cfg):
+def iniciar_sesion_y_abrir_bandeja(page, cfg, retornar_estado=False):
     def hacer_login():
         page.goto(PORTAL_URL, timeout=45000, wait_until="domcontentloaded")
         page.wait_for_selector("input[type='password']", timeout=15000)
@@ -870,8 +870,10 @@ def iniciar_sesion_y_abrir_bandeja(page, cfg):
 
         # Si el portal confirmó explícitamente que no hay cotizaciones abiertas, salimos sin reintentar de más
         try:
-            if frame.locator("td:has-text('No existen Cotizaciones')").count() > 0:
+            body_txt = (frame.inner_text("body") or "").lower()
+            if "no existen cotizaciones" in body_txt:
                 bandeja_vacia_confirmada = True
+                print("   ℹ️ El portal confirmó que no hay cotizaciones abiertas.")
                 break
         except Exception:
             pass
@@ -884,6 +886,8 @@ def iniciar_sesion_y_abrir_bandeja(page, cfg):
             txt_frame = "(sin acceso a body del frame)"
         print(f"   🔎 Diagnóstico portal -> URL: {page.url} | Frames: {nombres_f} | FrameDerecho: {txt_frame}")
 
+    if retornar_estado:
+        return frame, lista_siniestros, bandeja_vacia_confirmada
     return frame, lista_siniestros
 
 def regresar_a_lista_siniestros(page, frame):
@@ -938,9 +942,12 @@ def ejecutar_extraccion_cotizaciones(modo_headless=True):
         filas_todas = ws_cot.get_all_values()
         filas_sanas = [ENCABEZADOS_COT]
         mapa_existentes = {}
+        siniestros_omitidos = set()
         if len(filas_todas) > 1:
             for r in filas_todas[1:]:
                 if len(r) >= 32:
+                    if str(r[31]).strip().upper() == "NO COTIZAR":
+                        siniestros_omitidos.add(str(r[2]).strip())
                     ciu_r, edo_r, tal_r = str(r[9]), str(r[10]), str(r[8])
                     excluido, _ = es_siniestro_excluido(ciu_r, edo_r, tal_r, cfg)
                     es_llanta_parab = es_pieza_convenio_excluida(r[14])
@@ -977,20 +984,23 @@ def ejecutar_extraccion_cotizaciones(modo_headless=True):
 
         try:
             print(f"-> Conectando a Multiasistencia con usuario {cfg['MULTI_USER']}...")
-            frame, lista_siniestros = iniciar_sesion_y_abrir_bandeja(page, cfg)
+            frame, lista_siniestros, bandeja_vacia_ok = iniciar_sesion_y_abrir_bandeja(page, cfg, retornar_estado=True)
             print(f"-> Siniestros activos en bandeja del portal: {len(lista_siniestros)}")
 
             activos_set = set(lista_siniestros)
-            if activos_set:
+            if activos_set or bandeja_vacia_ok:
                 for r_sana in filas_sanas[1:]:
                     if str(r_sana[31]).strip().upper() == "PENDIENTE" and str(r_sana[2]).strip() not in activos_set:
                         r_sana[31] = "HISTORIAL / CERRADA"
                         archivadas_cnt += 1
                         hubo_cambios_hoja = True
             else:
-                print("⚠️ La bandeja devolvió 0 siniestros activos; se omite el archivado automático por seguridad.")
+                print("⚠️ No se pudo confirmar la bandeja (devolvió 0 sin aviso de vacía); se omite el archivado automático por seguridad.")
 
             for idx, num_sin in enumerate(lista_siniestros):
+                if num_sin in siniestros_omitidos:
+                    print(f"\n[{idx+1}/{len(lista_siniestros)}] 🚫 Omitiendo Siniestro {num_sin} (marcado como NO COTIZAR).")
+                    continue
                 print(f"\n[{idx+1}/{len(lista_siniestros)}] Revisando interior del Siniestro {num_sin}...")
                 try:
                     frame = obtener_frame_derecho(page, espera_seg=8)
@@ -1089,7 +1099,7 @@ def ejecutar_extraccion_cotizaciones(modo_headless=True):
                             if idx_fila_sana > 0:
                                 fila_ex = filas_sanas[idx_fila_sana]
                                 est_actual = str(fila_ex[31]).strip().upper()
-                                if not ya_cot_portal and est_actual != "PENDIENTE":
+                                if not ya_cot_portal and est_actual not in ("PENDIENTE", "NO COTIZAR"):
                                     fila_ex[31] = "PENDIENTE"
                                     fila_ex[30] = "FALSE"
                                     fila_ex[12] = str(pza['idx'])
@@ -1583,8 +1593,8 @@ def extraer_fotos_siniestro_multi(siniestro_objetivo, modo_headless=True):
         finally:
             browser.close()
 
-        def extraer_fotos_lote_multi(modo_headless=True):
-    print("=== INICIANDO DESCARGA DE FOTOS EN SEGUNDO PLANO (CACHÉ) ===")
+    def extraer_fotos_lote_multi(modo_headless=True):
+        print("=== INICIANDO DESCARGA DE FOTOS EN SEGUNDO PLANO (CACHÉ) ===")
     modo_headless = verificar_headless_seguro(modo_headless)
     cred_bg = "credentials_fotos.json" if os.path.exists("credentials_fotos.json") else "credentials.json"
 
@@ -1753,8 +1763,9 @@ def depurar_cotizaciones_cerradas(modo_headless=True):
         page = ctx.new_page()
         page.on("dialog", lambda d: d.accept())
 
+        bandeja_vacia_ok = False
         try:
-            _, lista_siniestros = iniciar_sesion_y_abrir_bandeja(page, cfg)
+            _, lista_siniestros, bandeja_vacia_ok = iniciar_sesion_y_abrir_bandeja(page, cfg, retornar_estado=True)
             activos_set = set(lista_siniestros)
             print(f"-> Siniestros activos detectados en portal: {len(activos_set)}")
         except Exception as e_dep:
@@ -1763,8 +1774,8 @@ def depurar_cotizaciones_cerradas(modo_headless=True):
         finally:
             browser.close()
 
-    if not activos_set:
-        print("⚠️ No se detectaron siniestros en bandeja (o falló la carga); se omite depuración por seguridad.")
+    if not activos_set and not bandeja_vacia_ok:
+        print("⚠️ No se pudo confirmar la bandeja (falló la carga); se omite depuración por seguridad.")
         return
 
     celdas_arch = []

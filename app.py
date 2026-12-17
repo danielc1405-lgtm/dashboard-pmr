@@ -3612,6 +3612,43 @@ if st.query_params.get("vista") == "cotizador":
             with c_ft2:
                 btn_traer_fotos_m = st.button("📸 Extraer / Ver Fotos", use_container_width=True, key="win_btn_fotos_multi")
 
+            c_nc1, c_nc2 = st.columns([2.4, 1.0], vertical_alignment="bottom")
+            with c_nc1:
+                sins_no_cot_sel = st.multiselect(
+                    "🚫 Siniestro(s) a NO cotizar (se quitan de la mesa y el bot los omite):",
+                    options=opciones_fotos_m,
+                    default=[],
+                    placeholder="Selecciona uno o varios siniestros para descartar...",
+                    format_func=lambda x: mapa_etiquetas_sin.get(x, x),
+                    key="win_ms_no_cotizar_m"
+                )
+            with c_nc2:
+                btn_no_cotizar_m = st.button(
+                    "🚫 No Cotizar / Omitir",
+                    use_container_width=True,
+                    disabled=(len(sins_no_cot_sel) == 0),
+                    key="win_btn_no_cotizar_m"
+                )
+
+            if btn_no_cotizar_m and sins_no_cot_sel:
+                with st.spinner("Marcando siniestro(s) como NO COTIZAR en BD_COTIZACIONES..."):
+                    doc_nc = init_connection()
+                    ws_nc = doc_nc.worksheet("BD_COTIZACIONES")
+                    headers_nc = [str(h).strip() for h in datos_cot_ui[0]]
+                    idx_est_nc = headers_nc.index("Estatus_Cotizacion") + 1
+                    idx_val_nc = headers_nc.index("Validar_Envio") + 1
+                    filas_nc = df_pend_cot[df_pend_cot['Siniestro'].isin(sins_no_cot_sel)]
+                    celdas_nc = []
+                    for r_gs_nc in filas_nc['_GS_Row']:
+                        celdas_nc.append(gspread.Cell(row=int(r_gs_nc), col=idx_est_nc, value="NO COTIZAR"))
+                        celdas_nc.append(gspread.Cell(row=int(r_gs_nc), col=idx_val_nc, value="FALSE"))
+                    if celdas_nc:
+                        ws_nc.update_cells(celdas_nc, value_input_option='USER_ENTERED')
+                        leer_cotizaciones_win_cache.clear()
+                        st.success(f"🚫 {len(sins_no_cot_sel)} siniestro(s) omitido(s). Quedan en el Historial por si después decides cotizarlos.")
+                        time.sleep(0.6)
+                        st.rerun()
+
             if btn_traer_fotos_m and sin_foto_m:
                 carpeta_chk_ui = os.path.join("fotos_multi_tmp", re.sub(r'[^A-Za-z0-9_\-]', '_', str(sin_foto_m)))
                 fotos_en_cache = os.path.isdir(carpeta_chk_ui) and any(
@@ -3884,7 +3921,7 @@ if st.query_params.get("vista") == "cotizador":
                 df_hist_view['Reenviar_Bool'] = False
                 cols_hist_ver = [
                     c for c in [
-                        'Reenviar_Bool', 'Fecha_Extraccion', 'Siniestro', 'Marca', 'Vehiculo',
+                        'Reenviar_Bool', 'Estatus_Cotizacion', 'Fecha_Extraccion', 'Siniestro', 'Marca', 'Vehiculo',
                         'Modelo_Ano', 'Taller', 'Descripcion_Portal', 'Precio_Final_Enviar',
                         'Origen_Portal', 'Codigo_Hub'
                     ] if c in df_hist_view.columns

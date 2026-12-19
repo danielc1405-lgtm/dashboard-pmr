@@ -2646,46 +2646,61 @@ def renderizar_widget_tareas_flotante():
                     c_ref_btn.button("🔄", key="btn_ref_wa_list", help="Actualizar mensajes", on_click=refrescar_lista_cb)
 
                     c_busq, c_ord = st.columns([1.65, 1.15], vertical_alignment="center")
-                    with c_busq:
-                        busqueda_chat = st.text_input(
-                            "🔍 Buscar chat:",
-                            placeholder="🔍 Siniestro, auto, taller...",
-                            label_visibility="collapsed",
-                            key="inp_buscar_chat_wa"
-                        ).strip().lower()
-                    with c_ord:
-                        orden_sel = st.selectbox(
-                            "Orden:",
-                            ["🕐 Recientes", "🔴 Sin responder", "📅 Antiguos"],
-                            label_visibility="collapsed",
-                            key="sel_orden_chat_wa"
-                        )
+                with c_ord:
+                    orden_sel = st.selectbox(
+                        "Orden:",
+                        ["🕐 Recientes", "🔴 Sin responder", "📅 Antiguos"],
+                        label_visibility="collapsed",
+                        key="sel_orden_chat_wa"
+                    )
 
-                    if orden_sel == "🕐 Recientes":
-                        chats_ordenados = chats_activos.sort_values(by=['_dt_ult', 'GS_Row'], ascending=[False, False])
-                    elif orden_sel == "📅 Antiguos":
-                        chats_ordenados = chats_activos.sort_values(by=['_dt_ult', 'GS_Row'], ascending=[True, True])
-                    else:
-                        chats_ordenados = chats_activos.sort_values(by=['_prio', '_dt_ult', 'GS_Row'], ascending=[True, False, False])
+                if orden_sel == "🕐 Recientes":
+                    chats_ordenados = chats_activos.sort_values(by=['_dt_ult', 'GS_Row'], ascending=[False, False])
+                elif orden_sel == "📅 Antiguos":
+                    chats_ordenados = chats_activos.sort_values(by=['_dt_ult', 'GS_Row'], ascending=[True, True])
+                else:
+                    chats_ordenados = chats_activos.sort_values(by=['_prio', '_dt_ult', 'GS_Row'], ascending=[True, False, False])
 
+                opciones_act_map = {}
+                for _, r_a in chats_ordenados.iterrows():
+                    gs_id_a = r_a['GS_Row']
+                    ref_a = str(r_a.get('Siniestro / Taller / Piezas', 'General')).strip()
+                    ref_corta_a = ref_a.split(" | ⚙️")[0].strip()
+                    id_s_a = ref_a.split("|")[0].strip().upper()
+                    if id_s_a.endswith('.0'):
+                        id_s_a = id_s_a[:-2]
+                    taller_a = str(mapa_taller_sin.get(id_s_a, '')).strip()
+                    quienes_a = formatear_participantes_corto(
+                        r_a.get('Emisor', ''),
+                        r_a.get('Receptor', ''),
+                        usuario_activo_real,
+                        grupos_identidad
+                    ).replace("👤 ", "").replace("👥 ", "")
+                    etiqueta_a = f"{ref_corta_a}" + (f" | {taller_a}" if taller_a else "") + f" ({quienes_a}) [#{gs_id_a}]"
+                    opciones_act_map[etiqueta_a] = gs_id_a
+
+                with c_busq:
+                    sel_act_filtro = st.multiselect(
+                        "🔍 Buscar chat:",
+                        options=list(opciones_act_map.keys()),
+                        placeholder="Todos... (siniestro, auto, taller)",
+                        label_visibility="collapsed",
+                        key="ms_buscar_chat_wa"
+                    )
+
+                if sel_act_filtro:
+                    ids_act_filtrados = [opciones_act_map[et] for et in sel_act_filtro]
+                    chats_filtrados = chats_ordenados[chats_ordenados['GS_Row'].isin(ids_act_filtrados)].copy()
+                else:
                     chats_filtrados = chats_ordenados.copy()
-                    if busqueda_chat:
-                        def coincide_busqueda_chat(r):
-                            ref_txt = str(r.get('Siniestro / Taller / Piezas', '')).lower()
-                            id_s = ref_txt.split('|')[0].strip().upper()
-                            if id_s.endswith('.0'): id_s = id_s[:-2]
-                            taller_txt = str(mapa_taller_sin.get(id_s, '')).lower()
-                            todo = f"{ref_txt} {taller_txt} {str(r.get('Emisor', '')).lower()} {str(r.get('Receptor', '')).lower()} {str(r.get('Instruccion', '')).lower()} {str(r.get('Respuesta', '')).lower()}"
-                            return all(palabra in todo for palabra in busqueda_chat.split())
-                        chats_filtrados = chats_ordenados[chats_ordenados.apply(coincide_busqueda_chat, axis=1)].copy()
 
-                    opciones_ids_todas = chats_ordenados['GS_Row'].tolist()
-                    opciones_ids = chats_filtrados['GS_Row'].tolist()
+                opciones_ids_todas = chats_ordenados['GS_Row'].tolist()
+                opciones_ids = chats_filtrados['GS_Row'].tolist()
 
-                    if 'chat_activo_gs_row' not in st.session_state or st.session_state['chat_activo_gs_row'] not in opciones_ids_todas:
-                        st.session_state['chat_activo_gs_row'] = opciones_ids[0] if opciones_ids else opciones_ids_todas[0]
-                    elif busqueda_chat and opciones_ids and st.session_state['chat_activo_gs_row'] not in opciones_ids:
-                        st.session_state['chat_activo_gs_row'] = opciones_ids[0]
+                if 'chat_activo_gs_row' not in st.session_state or st.session_state['chat_activo_gs_row'] not in opciones_ids_todas:
+                    st.session_state['chat_activo_gs_row'] = opciones_ids[0] if opciones_ids else opciones_ids_todas[0]
+                elif sel_act_filtro and opciones_ids and st.session_state['chat_activo_gs_row'] not in opciones_ids:
+                    st.session_state['chat_activo_gs_row'] = opciones_ids[0]
 
                     with st.container(height=320, border=True, key="pmr_lista_temas_scroll"):
                         if not opciones_ids:
@@ -3037,8 +3052,95 @@ def renderizar_widget_tareas_flotante():
         # --- TAB 3: HISTORIAL DE FINALIZADOS ---
         with tabs_tareas[2]:
             if not chats_finalizados.empty:
-                cols_fin = [c for c in ['Fecha_Creacion', 'Emisor', 'Receptor', 'Siniestro / Taller / Piezas', 'Instruccion', 'Respuesta'] if c in chats_finalizados.columns]
-                st.dataframe(chats_finalizados[cols_fin], hide_index=True, use_container_width=True)
+                col_lista_fin, col_ventana_fin = st.columns([1.35, 2.65], gap="medium")
+
+                def seleccionar_chat_fin_cb(gs_id):
+                    st.session_state['chat_fin_gs_row'] = gs_id
+
+                # Construir etiquetas buscables (Siniestro | Vehículo | Taller | Persona) para el multiselect
+                opciones_fin_map = {}
+                for _, r_f in chats_finalizados.iterrows():
+                    gs_id_f = r_f['GS_Row']
+                    ref_f = str(r_f.get('Siniestro / Taller / Piezas', 'General')).strip()
+                    ref_corta_f = ref_f.split(" | ⚙️")[0].strip()
+                    id_s_f = ref_f.split("|")[0].strip().upper()
+                    if id_s_f.endswith('.0'):
+                        id_s_f = id_s_f[:-2]
+                    taller_f = str(mapa_taller_sin.get(id_s_f, '')).strip()
+                    soy_rec_f = es_mismo_usuario(usuario_activo_real, r_f.get('Receptor', ''), grupos_identidad)
+                    contra_f = str(r_f.get('Emisor', '') if soy_rec_f else r_f.get('Receptor', '')).strip()
+                    etiqueta_f = f"{ref_corta_f}" + (f" | {taller_f}" if taller_f else "") + f" ({contra_f}) [#{gs_id_f}]"
+                    opciones_fin_map[etiqueta_f] = gs_id_f
+
+                with col_lista_fin:
+                    st.markdown(f"##### 📁 Finalizados ({len(chats_finalizados)})")
+                    sel_fin_filtro = st.multiselect(
+                        "🔍 Filtrar finalizados:",
+                        options=list(opciones_fin_map.keys()),
+                        placeholder="Todos... (escribe siniestro, auto o taller)",
+                        label_visibility="collapsed",
+                        key="ms_buscar_chat_fin"
+                    )
+
+                    if sel_fin_filtro:
+                        ids_fin_filtrados = [opciones_fin_map[et] for et in sel_fin_filtro]
+                        chats_fin_visibles = chats_finalizados[chats_finalizados['GS_Row'].isin(ids_fin_filtrados)].copy()
+                    else:
+                        chats_fin_visibles = chats_finalizados.copy()
+
+                    opciones_ids_fin_todas = chats_finalizados['GS_Row'].tolist()
+                    opciones_ids_fin = chats_fin_visibles['GS_Row'].tolist()
+
+                    if 'chat_fin_gs_row' not in st.session_state or st.session_state['chat_fin_gs_row'] not in opciones_ids_fin_todas:
+                        st.session_state['chat_fin_gs_row'] = opciones_ids_fin[0] if opciones_ids_fin else opciones_ids_fin_todas[0]
+                    elif sel_fin_filtro and opciones_ids_fin and st.session_state['chat_fin_gs_row'] not in opciones_ids_fin:
+                        st.session_state['chat_fin_gs_row'] = opciones_ids_fin[0]
+
+                    with st.container(height=420, border=True, key="pmr_lista_fin_scroll"):
+                        if not opciones_ids_fin:
+                            st.caption("Sin coincidencias.")
+                        for gs_r in opciones_ids_fin:
+                            fila_f = chats_finalizados[chats_finalizados['GS_Row'] == gs_r].iloc[0]
+                            ref_f = str(fila_f.get('Siniestro / Taller / Piezas', 'General')).strip()
+                            ref_corta_f = ref_f.split(" | ⚙️")[0].strip()
+                            if len(ref_corta_f) > 28:
+                                ref_corta_f = ref_corta_f[:28] + "..."
+                            soy_rec_f = es_mismo_usuario(usuario_activo_real, fila_f.get('Receptor', ''), grupos_identidad)
+                            contra_f = fila_f.get('Emisor', '') if soy_rec_f else fila_f.get('Receptor', '')
+                            fecha_f = str(fila_f.get('Fecha_Creacion', '')).strip()
+                            es_sel_f = (st.session_state['chat_fin_gs_row'] == gs_r)
+
+                            lbl_btn_f = f"🏁 {ref_corta_f}\n👤 {contra_f} · {fecha_f}"
+                            st.button(
+                                lbl_btn_f,
+                                key=f"sel_chat_fin_btn_{gs_r}",
+                                type="primary" if es_sel_f else "secondary",
+                                use_container_width=True,
+                                on_click=seleccionar_chat_fin_cb,
+                                args=(gs_r,)
+                            )
+
+                with col_ventana_fin:
+                    chat_fin_sel = st.session_state['chat_fin_gs_row']
+                    row_fin = chats_finalizados[chats_finalizados['GS_Row'] == chat_fin_sel].iloc[0]
+
+                    ref_completa_fin = str(row_fin.get("Siniestro / Taller / Piezas", "General")).strip()
+                    id_sin_fin = ref_completa_fin.split("|")[0].strip().upper()
+                    if id_sin_fin.endswith('.0'):
+                        id_sin_fin = id_sin_fin[:-2]
+                    taller_fin = mapa_taller_sin.get(id_sin_fin, "")
+                    html_taller_fin = f'  |  🏢 <b>Taller:</b> <span style="color:#E9EDEF; font-weight:600;">{taller_fin}</span>' if taller_fin else ""
+
+                    st.markdown(
+                        f'<div style="background-color:#1F2C34; padding:10px 14px; border-radius:8px; margin-bottom:4px; border-left:4px solid #8696A0;">'
+                        f'<div style="font-size:0.95rem; font-weight:700; color:#E9EDEF;">🏁 {ref_completa_fin}</div>'
+                        f'<div style="font-size:0.78rem; color:#8696A0;">'
+                        f'👤 <b>Emisor:</b> {row_fin.get("Emisor", "N/A")}  |  🎯 <b>Para:</b> {row_fin.get("Receptor", "N/A")}  |  📌 <b>Estatus:</b> FINALIZADO{html_taller_fin}'
+                        f'</div></div>',
+                        unsafe_allow_html=True
+                    )
+
+                    renderizar_hilo_chat(row_fin, usuario_activo_real, grupos_identidad)
             else:
                 st.info("No hay conversaciones finalizadas en el archivo.")
 

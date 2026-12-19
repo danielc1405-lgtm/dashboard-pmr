@@ -2645,7 +2645,6 @@ def renderizar_widget_tareas_flotante():
                 scrollbar-width: thin !important;
                 scrollbar-color: #E50914 #141720 !important;
             }
-            }
             /* Alinear tarjetas de Finalizados en 2 líneas igual que Activos */
             .st-key-pmr_lista_fin_scroll button {
                 height: auto !important;

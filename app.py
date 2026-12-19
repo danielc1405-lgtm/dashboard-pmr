@@ -2628,7 +2628,7 @@ def renderizar_widget_tareas_flotante():
         lbl_chats = f"💬 Chats ({n_atencion} nuevos)" if n_atencion > 0 else f"💬 Chats Activos ({len(chats_activos)})"
         tabs_tareas = st.tabs([lbl_chats, "➕ Nuevo Chat / Tarea", f"📁 Finalizados ({len(chats_finalizados)})"])
 
-        # --- TAB 1: CHATS ACTIVOS ---
+# --- TAB 1: CHATS ACTIVOS ---
         with tabs_tareas[0]:
             if not chats_activos.empty:
                 col_lista, col_ventana = st.columns([1.35, 2.65], gap="medium")
@@ -2646,309 +2646,309 @@ def renderizar_widget_tareas_flotante():
                     c_ref_btn.button("🔄", key="btn_ref_wa_list", help="Actualizar mensajes", on_click=refrescar_lista_cb)
 
                     c_busq, c_ord = st.columns([1.65, 1.15], vertical_alignment="center")
-                with c_ord:
-                    orden_sel = st.selectbox(
-                        "Orden:",
-                        ["🕐 Recientes", "🔴 Sin responder", "📅 Antiguos"],
-                        label_visibility="collapsed",
-                        key="sel_orden_chat_wa"
-                    )
+                    with c_ord:
+                        orden_sel = st.selectbox(
+                            "Orden:",
+                            ["🕐 Recientes", "🔴 Sin responder", "📅 Antiguos"],
+                            label_visibility="collapsed",
+                            key="sel_orden_chat_wa"
+                        )
 
-                if orden_sel == "🕐 Recientes":
-                    chats_ordenados = chats_activos.sort_values(by=['_dt_ult', 'GS_Row'], ascending=[False, False])
-                elif orden_sel == "📅 Antiguos":
-                    chats_ordenados = chats_activos.sort_values(by=['_dt_ult', 'GS_Row'], ascending=[True, True])
-                else:
-                    chats_ordenados = chats_activos.sort_values(by=['_prio', '_dt_ult', 'GS_Row'], ascending=[True, False, False])
+                    if orden_sel == "🕐 Recientes":
+                        chats_ordenados = chats_activos.sort_values(by=['_dt_ult', 'GS_Row'], ascending=[False, False])
+                    elif orden_sel == "📅 Antiguos":
+                        chats_ordenados = chats_activos.sort_values(by=['_dt_ult', 'GS_Row'], ascending=[True, True])
+                    else:
+                        chats_ordenados = chats_activos.sort_values(by=['_prio', '_dt_ult', 'GS_Row'], ascending=[True, False, False])
 
-                opciones_act_map = {}
-                for _, r_a in chats_ordenados.iterrows():
-                    gs_id_a = r_a['GS_Row']
-                    ref_a = str(r_a.get('Siniestro / Taller / Piezas', 'General')).strip()
-                    ref_corta_a = ref_a.split(" | ⚙️")[0].strip()
-                    id_s_a = ref_a.split("|")[0].strip().upper()
-                    if id_s_a.endswith('.0'):
-                        id_s_a = id_s_a[:-2]
-                    taller_a = str(mapa_taller_sin.get(id_s_a, '')).strip()
-                    quienes_a = formatear_participantes_corto(
-                        r_a.get('Emisor', ''),
-                        r_a.get('Receptor', ''),
-                        usuario_activo_real,
-                        grupos_identidad
-                    ).replace("👤 ", "").replace("👥 ", "")
-                    etiqueta_a = f"{ref_corta_a}" + (f" | {taller_a}" if taller_a else "") + f" ({quienes_a}) [#{gs_id_a}]"
-                    opciones_act_map[etiqueta_a] = gs_id_a
-
-                with c_busq:
-                    sel_act_filtro = st.multiselect(
-                        "🔍 Buscar chat:",
-                        options=list(opciones_act_map.keys()),
-                        placeholder="Todos... (siniestro, auto, taller)",
-                        label_visibility="collapsed",
-                        key="ms_buscar_chat_wa"
-                    )
-
-                if sel_act_filtro:
-                    ids_act_filtrados = [opciones_act_map[et] for et in sel_act_filtro]
-                    chats_filtrados = chats_ordenados[chats_ordenados['GS_Row'].isin(ids_act_filtrados)].copy()
-                else:
-                    chats_filtrados = chats_ordenados.copy()
-
-                opciones_ids_todas = chats_ordenados['GS_Row'].tolist()
-                opciones_ids = chats_filtrados['GS_Row'].tolist()
-
-                if 'chat_activo_gs_row' not in st.session_state or st.session_state['chat_activo_gs_row'] not in opciones_ids_todas:
-                    st.session_state['chat_activo_gs_row'] = opciones_ids[0] if opciones_ids else opciones_ids_todas[0]
-                elif sel_act_filtro and opciones_ids and st.session_state['chat_activo_gs_row'] not in opciones_ids:
-                    st.session_state['chat_activo_gs_row'] = opciones_ids[0]
-
-                with st.container(height=320, border=True, key="pmr_lista_temas_scroll"):
-                    if not opciones_ids:
-                        st.caption("Sin coincidencias para tu búsqueda.")
-                    for gs_r in opciones_ids:
-                        fila_c = chats_ordenados[chats_ordenados['GS_Row'] == gs_r].iloc[0]
-                        ref_c = str(fila_c.get('Siniestro / Taller / Piezas', 'General')).strip()
-                        icono = "🔴" if fila_c.get('_prio', 1) == 0 else "🟢"
-
-                        if ref_c.lower().startswith("general"):
-                            titulo_l1 = ref_c.replace("General:", "").replace("GENERAL:", "").strip() or "Tema General"
-                            if len(titulo_l1) > 32:
-                                titulo_l1 = titulo_l1[:31].rstrip() + "…"
-                            linea_1 = f"{icono} 📌 {titulo_l1}"
-                        else:
-                            partes_r = [p.strip() for p in ref_c.split("|")]
-                            id_s_c = partes_r[0].removesuffix('.0')
-                            info_s = mapa_info_sin.get(id_s_c.upper(), {})
-                            fallback_auto = partes_r[1] if (len(partes_r) > 1 and not partes_r[1].startswith("⚙️")) else ""
-                            auto_c = acortar_auto_chat(info_s.get("marca", ""), info_s.get("modelo", ""), fallback_auto)
-                            tall_c = acortar_taller_chat(info_s.get("taller", ""))
-                            bloques_l1 = [b for b in [id_s_c, auto_c, tall_c] if b]
-                            linea_1 = f"{icono} " + " · ".join(bloques_l1)
-
-                        quienes_txt = formatear_participantes_corto(
-                            fila_c.get('Emisor', ''),
-                            fila_c.get('Receptor', ''),
+                    opciones_act_map = {}
+                    for _, r_a in chats_ordenados.iterrows():
+                        gs_id_a = r_a['GS_Row']
+                        ref_a = str(r_a.get('Siniestro / Taller / Piezas', 'General')).strip()
+                        ref_corta_a = ref_a.split(" | ⚙️")[0].strip()
+                        id_s_a = ref_a.split("|")[0].strip().upper()
+                        if id_s_a.endswith('.0'):
+                            id_s_a = id_s_a[:-2]
+                        taller_a = str(mapa_taller_sin.get(id_s_a, '')).strip()
+                        quienes_a = formatear_participantes_corto(
+                            r_a.get('Emisor', ''),
+                            r_a.get('Receptor', ''),
                             usuario_activo_real,
                             grupos_identidad
-                        )
-                        hora_txt = str(fila_c.get('_hora_corta', '')).strip()
-                        linea_2 = f"{quienes_txt} · {hora_txt}" if hora_txt else quienes_txt
-                        es_seleccionado = (st.session_state['chat_activo_gs_row'] == gs_r)
+                        ).replace("👤 ", "").replace("👥 ", "")
+                        etiqueta_a = f"{ref_corta_a}" + (f" | {taller_a}" if taller_a else "") + f" ({quienes_a}) [#{gs_id_a}]"
+                        opciones_act_map[etiqueta_a] = gs_id_a
 
-                        st.button(
-                            f"{linea_1}\n{linea_2}",
-                            key=f"sel_chat_btn_{gs_r}",
-                            type="primary" if es_seleccionado else "secondary",
-                            use_container_width=True,
-                            on_click=seleccionar_chat_cb,
-                            args=(gs_r,)
+                    with c_busq:
+                        sel_act_filtro = st.multiselect(
+                            "🔍 Buscar chat:",
+                            options=list(opciones_act_map.keys()),
+                            placeholder="Todos... (siniestro, auto, taller)",
+                            label_visibility="collapsed",
+                            key="ms_buscar_chat_wa"
                         )
+
+                    if sel_act_filtro:
+                        ids_act_filtrados = [opciones_act_map[et] for et in sel_act_filtro]
+                        chats_filtrados = chats_ordenados[chats_ordenados['GS_Row'].isin(ids_act_filtrados)].copy()
+                    else:
+                        chats_filtrados = chats_ordenados.copy()
+
+                    opciones_ids_todas = chats_ordenados['GS_Row'].tolist()
+                    opciones_ids = chats_filtrados['GS_Row'].tolist()
+
+                    if 'chat_activo_gs_row' not in st.session_state or st.session_state['chat_activo_gs_row'] not in opciones_ids_todas:
+                        st.session_state['chat_activo_gs_row'] = opciones_ids[0] if opciones_ids else opciones_ids_todas[0]
+                    elif sel_act_filtro and opciones_ids and st.session_state['chat_activo_gs_row'] not in opciones_ids:
+                        st.session_state['chat_activo_gs_row'] = opciones_ids[0]
+
+                    with st.container(height=320, border=True, key="pmr_lista_temas_scroll"):
+                        if not opciones_ids:
+                            st.caption("Sin coincidencias para tu búsqueda.")
+                        for gs_r in opciones_ids:
+                            fila_c = chats_ordenados[chats_ordenados['GS_Row'] == gs_r].iloc[0]
+                            ref_c = str(fila_c.get('Siniestro / Taller / Piezas', 'General')).strip()
+                            icono = "🔴" if fila_c.get('_prio', 1) == 0 else "🟢"
+
+                            if ref_c.lower().startswith("general"):
+                                titulo_l1 = ref_c.replace("General:", "").replace("GENERAL:", "").strip() or "Tema General"
+                                if len(titulo_l1) > 32:
+                                    titulo_l1 = titulo_l1[:31].rstrip() + "…"
+                                linea_1 = f"{icono} 📌 {titulo_l1}"
+                            else:
+                                partes_r = [p.strip() for p in ref_c.split("|")]
+                                id_s_c = partes_r[0].removesuffix('.0')
+                                info_s = mapa_info_sin.get(id_s_c.upper(), {})
+                                fallback_auto = partes_r[1] if (len(partes_r) > 1 and not partes_r[1].startswith("⚙️")) else ""
+                                auto_c = acortar_auto_chat(info_s.get("marca", ""), info_s.get("modelo", ""), fallback_auto)
+                                tall_c = acortar_taller_chat(info_s.get("taller", ""))
+                                bloques_l1 = [b for b in [id_s_c, auto_c, tall_c] if b]
+                                linea_1 = f"{icono} " + " · ".join(bloques_l1)
+
+                            quienes_txt = formatear_participantes_corto(
+                                fila_c.get('Emisor', ''),
+                                fila_c.get('Receptor', ''),
+                                usuario_activo_real,
+                                grupos_identidad
+                            )
+                            hora_txt = str(fila_c.get('_hora_corta', '')).strip()
+                            linea_2 = f"{quienes_txt} · {hora_txt}" if hora_txt else quienes_txt
+                            es_seleccionado = (st.session_state['chat_activo_gs_row'] == gs_r)
+
+                            st.button(
+                                f"{linea_1}\n{linea_2}",
+                                key=f"sel_chat_btn_{gs_r}",
+                                type="primary" if es_seleccionado else "secondary",
+                                use_container_width=True,
+                                on_click=seleccionar_chat_cb,
+                                args=(gs_r,)
+                            )
 
                 with col_ventana:
-                        chat_sel_row = st.session_state['chat_activo_gs_row']
-                        row_activa = chats_ordenados[chats_ordenados['GS_Row'] == chat_sel_row].iloc[0]
-                        soy_emisor_chat = es_mismo_usuario(usuario_activo_real, row_activa.get('Emisor', ''), grupos_identidad)
-                        st_chat = str(row_activa.get('Status', '')).strip().lower()
+                    chat_sel_row = st.session_state['chat_activo_gs_row']
+                    row_activa = chats_ordenados[chats_ordenados['GS_Row'] == chat_sel_row].iloc[0]
+                    soy_emisor_chat = es_mismo_usuario(usuario_activo_real, row_activa.get('Emisor', ''), grupos_identidad)
+                    st_chat = str(row_activa.get('Status', '')).strip().lower()
 
-                        ref_completa_chat = str(row_activa.get("Siniestro / Taller / Piezas", "General")).strip()
-                        id_sin_chat = ref_completa_chat.split("|")[0].strip().upper()
-                        if id_sin_chat.endswith('.0'): id_sin_chat = id_sin_chat[:-2]
-                        taller_chat = mapa_taller_sin.get(id_sin_chat, "")
-                        html_taller_chat = f'  |  🏢 <b>Taller:</b> <span style="color:#E9EDEF; font-weight:600;">{taller_chat}</span>' if taller_chat else ""
-                        rec_raw_h = str(row_activa.get("Receptor", "N/A")).strip()
-                        es_grupo_h = ("," in rec_raw_h)
-                        lbl_rec_h = "👥 <b>Grupo:</b>" if es_grupo_h else "🎯 <b>Para:</b>"
+                    ref_completa_chat = str(row_activa.get("Siniestro / Taller / Piezas", "General")).strip()
+                    id_sin_chat = ref_completa_chat.split("|")[0].strip().upper()
+                    if id_sin_chat.endswith('.0'): id_sin_chat = id_sin_chat[:-2]
+                    taller_chat = mapa_taller_sin.get(id_sin_chat, "")
+                    html_taller_chat = f'  |  🏢 <b>Taller:</b> <span style="color:#E9EDEF; font-weight:600;">{taller_chat}</span>' if taller_chat else ""
+                    rec_raw_h = str(row_activa.get("Receptor", "N/A")).strip()
+                    es_grupo_h = ("," in rec_raw_h)
+                    lbl_rec_h = "👥 <b>Grupo:</b>" if es_grupo_h else "🎯 <b>Para:</b>"
 
-                        st.markdown(
-                            f'<div style="background-color:#1F2C34; padding:8px 12px; border-radius:8px; margin-bottom:4px; border-left:4px solid #00A884;">'
-                            f'<div style="font-size:0.9rem; font-weight:700; color:#E9EDEF;">🚗 {ref_completa_chat}</div>'
-                            f'<div style="font-size:0.75rem; color:#8696A0;">'
-                            f'👤 <b>Emisor:</b> {row_activa.get("Emisor", "N/A")}  |  {lbl_rec_h} {rec_raw_h}  |  📌 <b>Estatus:</b> {st_chat.upper()}{html_taller_chat}'
-                            f'</div></div>',
-                            unsafe_allow_html=True
-                        )
+                    st.markdown(
+                        f'<div style="background-color:#1F2C34; padding:8px 12px; border-radius:8px; margin-bottom:4px; border-left:4px solid #00A884;">'
+                        f'<div style="font-size:0.9rem; font-weight:700; color:#E9EDEF;">🚗 {ref_completa_chat}</div>'
+                        f'<div style="font-size:0.75rem; color:#8696A0;">'
+                        f'👤 <b>Emisor:</b> {row_activa.get("Emisor", "N/A")}  |  {lbl_rec_h} {rec_raw_h}  |  📌 <b>Estatus:</b> {st_chat.upper()}{html_taller_chat}'
+                        f'</div></div>',
+                        unsafe_allow_html=True
+                    )
 
-                        with st.container(border=False, key="pmr_chat_msgs_box"):
-                            renderizar_hilo_chat(row_activa, usuario_activo_real, grupos_identidad)
+                    with st.container(border=False, key="pmr_chat_msgs_box"):
+                        renderizar_hilo_chat(row_activa, usuario_activo_real, grupos_identidad)
 
-                        key_input_actual = f"wa_msg_input_{chat_sel_row}"
-                        ver_up_key = f"ver_up_chat_{chat_sel_row}"
-                        if ver_up_key not in st.session_state:
-                            st.session_state[ver_up_key] = 0
-                        key_uploader_actual = f"wa_img_up_{chat_sel_row}_{st.session_state[ver_up_key]}"
+                    key_input_actual = f"wa_msg_input_{chat_sel_row}"
+                    ver_up_key = f"ver_up_chat_{chat_sel_row}"
+                    if ver_up_key not in st.session_state:
+                        st.session_state[ver_up_key] = 0
+                    key_uploader_actual = f"wa_img_up_{chat_sel_row}_{st.session_state[ver_up_key]}"
 
-                        def enviar_msg_cb(row_act, soy_emi, k_inp, k_up, v_key):
-                            texto = st.session_state.get(k_inp, "").strip()
-                            arch_up = st.session_state.get(k_up, None)
-                            if not texto and arch_up is None:
+                    def enviar_msg_cb(row_act, soy_emi, k_inp, k_up, v_key):
+                        texto = st.session_state.get(k_inp, "").strip()
+                        arch_up = st.session_state.get(k_up, None)
+                        if not texto and arch_up is None:
+                            return
+
+                        tag_adj = ""
+                        if arch_up is not None:
+                            try:
+                                tag_adj = guardar_adjunto_chat_en_sheet(arch_up.getvalue(), arch_up.name, usuario_activo_real)
+                            except Exception as e_adj:
+                                st.toast(f"No se pudo subir el archivo: {e_adj}", icon="⚠️")
                                 return
 
-                            tag_adj = ""
-                            if arch_up is not None:
-                                try:
-                                    tag_adj = guardar_adjunto_chat_en_sheet(arch_up.getvalue(), arch_up.name, usuario_activo_real)
-                                except Exception as e_adj:
-                                    st.toast(f"No se pudo subir el archivo: {e_adj}", icon="⚠️")
-                                    return
-
-                            cuerpo_msg = f"{tag_adj} {texto}".strip() if (tag_adj and texto) else (tag_adj or texto)
-                            if cuerpo_msg:
-                                tz_mx_t = datetime.timezone(datetime.timedelta(hours=-6))
-                                ahora_str = datetime.datetime.now(tz_mx_t).strftime("%d/%m/%Y %H:%M")
-                                hist_prev = str(row_act.get('Respuesta', '')).strip()
-                                linea_nueva = f"[{ahora_str}] {usuario_activo_real}: {cuerpo_msg}"
-                                hist_final = f"{hist_prev}\n{linea_nueva}".strip() if hist_prev else linea_nueva
-                                prox_status = "Pendiente" if soy_emi else "Resuelto"
-                                ws_t = doc.worksheet("Gestor_Tareas")
-                                actualizar_tarea_en_sheet(ws_t, headers_tareas, row_act, prox_status, hist_final)
-                                leer_tareas_normalizadas.clear()
-                                st.session_state[k_inp] = ""
-                                st.session_state[v_key] = st.session_state.get(v_key, 0) + 1
-
-                        def finalizar_chat_cb(row_act):
-                            ws_t = doc.worksheet("Gestor_Tareas")
-                            actualizar_tarea_en_sheet(ws_t, headers_tareas, row_act, "Finalizado", str(row_act.get('Respuesta', '')).strip())
-                            leer_tareas_normalizadas.clear()
-
-                        def enviar_sticker_pc_cb(row_act, soy_emi, clave_st):
+                        cuerpo_msg = f"{tag_adj} {texto}".strip() if (tag_adj and texto) else (tag_adj or texto)
+                        if cuerpo_msg:
                             tz_mx_t = datetime.timezone(datetime.timedelta(hours=-6))
                             ahora_str = datetime.datetime.now(tz_mx_t).strftime("%d/%m/%Y %H:%M")
                             hist_prev = str(row_act.get('Respuesta', '')).strip()
-                            linea_nueva = f"[{ahora_str}] {usuario_activo_real}: [STICKER:{clave_st}]"
+                            linea_nueva = f"[{ahora_str}] {usuario_activo_real}: {cuerpo_msg}"
                             hist_final = f"{hist_prev}\n{linea_nueva}".strip() if hist_prev else linea_nueva
                             prox_status = "Pendiente" if soy_emi else "Resuelto"
                             ws_t = doc.worksheet("Gestor_Tareas")
                             actualizar_tarea_en_sheet(ws_t, headers_tareas, row_act, prox_status, hist_final)
                             leer_tareas_normalizadas.clear()
+                            st.session_state[k_inp] = ""
+                            st.session_state[v_key] = st.session_state.get(v_key, 0) + 1
 
-                        with st.container(border=True, key="pmr_chat_input_box"):
-                            c_up_btn, c_st_btn, c_inp, c_send, c_fin = st.columns([0.75, 0.55, 2.15, 0.85, 0.85], vertical_alignment="bottom")
-                            with c_up_btn:
-                                archivo_chat_sel = st.file_uploader(
-                                    "Adjuntar:",
-                                    type=["png", "jpg", "jpeg", "webp", "pdf", "docx", "doc", "xlsx", "xls", "csv"],
-                                    key=key_uploader_actual,
-                                    label_visibility="collapsed"
-                                )
-                            with c_st_btn:
-                                with st.popover("😀", use_container_width=True):
-                                    st_pc = cargar_stickers_locales()
-                                    if not st_pc:
-                                        st.caption("Sin stickers en stickers/")
-                                    else:
-                                        cols_st_pc = st.columns(3)
-                                        for idx_sp, (k_sp, info_sp) in enumerate(st_pc.items()):
-                                            with cols_st_pc[idx_sp % 3]:
-                                                st.image(info_sp["path"], use_container_width=True)
-                                                st.button(
-                                                    info_sp["etiqueta"][:10],
-                                                    key=f"pc_st_{chat_sel_row}_{k_sp}",
-                                                    use_container_width=True,
-                                                    on_click=enviar_sticker_pc_cb,
-                                                    args=(row_activa, soy_emisor_chat, k_sp)
-                                                )
-                            with c_inp:
-                                st.text_input(
-                                    "Mensaje:",
-                                    key=key_input_actual,
-                                    placeholder="Escribe un mensaje o Ctrl+V para pegar captura...",
-                                    label_visibility="collapsed"
-                                )
-                            with c_send:
-                                st.button(
-                                    "📤 Enviar",
-                                    key=f"wa_btn_send_{chat_sel_row}",
-                                    type="primary",
-                                    use_container_width=True,
-                                    on_click=enviar_msg_cb,
-                                    args=(row_activa, soy_emisor_chat, key_input_actual, key_uploader_actual, ver_up_key)
-                                )
-                            with c_fin:
-                                st.button(
-                                    "🏁 Finalizar",
-                                    key=f"wa_btn_fin_{chat_sel_row}",
-                                    use_container_width=True,
-                                    help="Cerrar y archivar este tema",
-                                    on_click=finalizar_chat_cb,
-                                    args=(row_activa,)
-                                )
+                    def finalizar_chat_cb(row_act):
+                        ws_t = doc.worksheet("Gestor_Tareas")
+                        actualizar_tarea_en_sheet(ws_t, headers_tareas, row_act, "Finalizado", str(row_act.get('Respuesta', '')).strip())
+                        leer_tareas_normalizadas.clear()
 
-                        if archivo_chat_sel is not None:
-                            def quitar_adjunto_cb(v_key):
-                                st.session_state[v_key] = st.session_state.get(v_key, 0) + 1
+                    def enviar_sticker_pc_cb(row_act, soy_emi, clave_st):
+                        tz_mx_t = datetime.timezone(datetime.timedelta(hours=-6))
+                        ahora_str = datetime.datetime.now(tz_mx_t).strftime("%d/%m/%Y %H:%M")
+                        hist_prev = str(row_act.get('Respuesta', '')).strip()
+                        linea_nueva = f"[{ahora_str}] {usuario_activo_real}: [STICKER:{clave_st}]"
+                        hist_final = f"{hist_prev}\n{linea_nueva}".strip() if hist_prev else linea_nueva
+                        prox_status = "Pendiente" if soy_emi else "Resuelto"
+                        ws_t = doc.worksheet("Gestor_Tareas")
+                        actualizar_tarea_en_sheet(ws_t, headers_tareas, row_act, prox_status, hist_final)
+                        leer_tareas_normalizadas.clear()
 
-                            c_prev_img, c_quitar_img = st.columns([3.5, 1.2], vertical_alignment="center")
-                            with c_prev_img:
-                                ext_sel = os.path.splitext(archivo_chat_sel.name.lower())[1]
-                                if ext_sel in [".png", ".jpg", ".jpeg", ".webp"]:
-                                    st.image(archivo_chat_sel, caption=f"✅ {archivo_chat_sel.name} — Pulsa 📤 Enviar", width=130)
+                    with st.container(border=True, key="pmr_chat_input_box"):
+                        c_up_btn, c_st_btn, c_inp, c_send, c_fin = st.columns([0.75, 0.55, 2.15, 0.85, 0.85], vertical_alignment="bottom")
+                        with c_up_btn:
+                            archivo_chat_sel = st.file_uploader(
+                                "Adjuntar:",
+                                type=["png", "jpg", "jpeg", "webp", "pdf", "docx", "doc", "xlsx", "xls", "csv"],
+                                key=key_uploader_actual,
+                                label_visibility="collapsed"
+                            )
+                        with c_st_btn:
+                            with st.popover("😀", use_container_width=True):
+                                st_pc = cargar_stickers_locales()
+                                if not st_pc:
+                                    st.caption("Sin stickers en stickers/")
                                 else:
-                                    st.info(f"📎 Archivo listo ({round(len(archivo_chat_sel.getvalue())/1024, 1)} KB): **{archivo_chat_sel.name}** — Pulsa **📤 Enviar**.")
-                            with c_quitar_img:
-                                st.button(
-                                    "❌ Quitar",
-                                    key=f"btn_quitar_adj_{chat_sel_row}_{st.session_state[ver_up_key]}",
-                                    use_container_width=True,
-                                    help="Cancelar este archivo antes de enviarlo",
-                                    on_click=quitar_adjunto_cb,
-                                    args=(ver_up_key,)
-                                )
+                                    cols_st_pc = st.columns(3)
+                                    for idx_sp, (k_sp, info_sp) in enumerate(st_pc.items()):
+                                        with cols_st_pc[idx_sp % 3]:
+                                            st.image(info_sp["path"], use_container_width=True)
+                                            st.button(
+                                                info_sp["etiqueta"][:10],
+                                                key=f"pc_st_{chat_sel_row}_{k_sp}",
+                                                use_container_width=True,
+                                                on_click=enviar_sticker_pc_cb,
+                                                args=(row_activa, soy_emisor_chat, k_sp)
+                                            )
+                        with c_inp:
+                            st.text_input(
+                                "Mensaje:",
+                                key=key_input_actual,
+                                placeholder="Escribe un mensaje o Ctrl+V para pegar captura...",
+                                label_visibility="collapsed"
+                            )
+                        with c_send:
+                            st.button(
+                                "📤 Enviar",
+                                key=f"wa_btn_send_{chat_sel_row}",
+                                type="primary",
+                                use_container_width=True,
+                                on_click=enviar_msg_cb,
+                                args=(row_activa, soy_emisor_chat, key_input_actual, key_uploader_actual, ver_up_key)
+                            )
+                        with c_fin:
+                            st.button(
+                                "🏁 Finalizar",
+                                key=f"wa_btn_fin_{chat_sel_row}",
+                                use_container_width=True,
+                                help="Cerrar y archivar este tema",
+                                on_click=finalizar_chat_cb,
+                                args=(row_activa,)
+                            )
 
-                        # --- HERRAMIENTA PARA ELIMINAR MENSAJES ENVIADOS POR ERROR ---
-                        hist_raw_del = str(row_activa.get('Respuesta', '')).strip()
-                        lineas_hist_del = [
-                            l.strip() for l in hist_raw_del.replace('\\n', '\n').split('\n')
-                            if l.strip() and l.strip().lower() not in ["none", "nan"]
-                        ]
-                        msg_ini_del = str(row_activa.get('Instruccion', '')).strip()
+                    if archivo_chat_sel is not None:
+                        def quitar_adjunto_cb(v_key):
+                            st.session_state[v_key] = st.session_state.get(v_key, 0) + 1
 
-                        opciones_lineas_del = [f"0. [Mensaje Inicial] {row_activa.get('Emisor', '')}: {msg_ini_del}"]
-                        for idx_l, l_txt in enumerate(lineas_hist_del, start=1):
-                            opciones_lineas_del.append(f"{idx_l}. {l_txt}")
-
-                        key_sel_del = f"sel_del_msg_{chat_sel_row}"
-
-                        def eliminar_linea_chat_cb(row_act, lineas_actuales, k_sel):
-                            sel_val = st.session_state.get(k_sel, "")
-                            if not sel_val:
-                                return
-                            idx_borrar = int(sel_val.split(".")[0].strip())
-                            ws_t = doc.worksheet("Gestor_Tareas")
-                            row_mod = row_act.to_dict() if hasattr(row_act, "to_dict") else dict(row_act)
-                            if idx_borrar == 0:
-                                if lineas_actuales:
-                                    primera_resp = lineas_actuales[0]
-                                    m_p = re.match(r'^\[(.*?)\]\s*([^:]+):\s*(.*)$', primera_resp)
-                                    row_mod['Instruccion'] = m_p.group(3).strip() if m_p else primera_resp
-                                    nuevo_hist = "\n".join(lineas_actuales[1:])
-                                    actualizar_tarea_en_sheet(ws_t, headers_tareas, row_mod, row_mod.get('Status', 'Pendiente'), nuevo_hist)
-                                else:
-                                    actualizar_tarea_en_sheet(ws_t, headers_tareas, row_mod, "Eliminado", "")
+                        c_prev_img, c_quitar_img = st.columns([3.5, 1.2], vertical_alignment="center")
+                        with c_prev_img:
+                            ext_sel = os.path.splitext(archivo_chat_sel.name.lower())[1]
+                            if ext_sel in [".png", ".jpg", ".jpeg", ".webp"]:
+                                st.image(archivo_chat_sel, caption=f"✅ {archivo_chat_sel.name} — Pulsa 📤 Enviar", width=130)
                             else:
-                                pos_lista = idx_borrar - 1
-                                if 0 <= pos_lista < len(lineas_actuales):
-                                    nuevas_lineas = [l for i, l in enumerate(lineas_actuales) if i != pos_lista]
-                                    nuevo_hist = "\n".join(nuevas_lineas)
-                                    actualizar_tarea_en_sheet(ws_t, headers_tareas, row_mod, row_mod.get('Status', 'Pendiente'), nuevo_hist)
-                            leer_tareas_normalizadas.clear()
+                                st.info(f"📎 Archivo listo ({round(len(archivo_chat_sel.getvalue())/1024, 1)} KB): **{archivo_chat_sel.name}** — Pulsa **📤 Enviar**.")
+                        with c_quitar_img:
+                            st.button(
+                                "❌ Quitar",
+                                key=f"btn_quitar_adj_{chat_sel_row}_{st.session_state[ver_up_key]}",
+                                use_container_width=True,
+                                help="Cancelar este archivo antes de enviarlo",
+                                on_click=quitar_adjunto_cb,
+                                args=(ver_up_key,)
+                            )
 
-                        with st.expander("🗑️ Borrar un mensaje enviado por error en este chat", expanded=False):
-                            c_del_sel, c_del_btn = st.columns([3.4, 1.4], vertical_alignment="bottom")
-                            with c_del_sel:
-                                st.selectbox(
-                                    "Selecciona la línea que deseas eliminar:",
-                                    options=opciones_lineas_del,
-                                    index=len(opciones_lineas_del) - 1,
-                                    key=key_sel_del
-                                )
-                            with c_del_btn:
-                                st.button(
-                                    "🗑️ Eliminar Línea",
-                                    key=f"btn_del_msg_{chat_sel_row}",
-                                    use_container_width=True,
-                                    on_click=eliminar_linea_chat_cb,
-                                    args=(row_activa, lineas_hist_del, key_sel_del)
-                                )
+                    # --- HERRAMIENTA PARA ELIMINAR MENSAJES ENVIADOS POR ERROR ---
+                    hist_raw_del = str(row_activa.get('Respuesta', '')).strip()
+                    lineas_hist_del = [
+                        l.strip() for l in hist_raw_del.replace('\\n', '\n').split('\n')
+                        if l.strip() and l.strip().lower() not in ["none", "nan"]
+                    ]
+                    msg_ini_del = str(row_activa.get('Instruccion', '')).strip()
+
+                    opciones_lineas_del = [f"0. [Mensaje Inicial] {row_activa.get('Emisor', '')}: {msg_ini_del}"]
+                    for idx_l, l_txt in enumerate(lineas_hist_del, start=1):
+                        opciones_lineas_del.append(f"{idx_l}. {l_txt}")
+
+                    key_sel_del = f"sel_del_msg_{chat_sel_row}"
+
+                    def eliminar_linea_chat_cb(row_act, lineas_actuales, k_sel):
+                        sel_val = st.session_state.get(k_sel, "")
+                        if not sel_val:
+                            return
+                        idx_borrar = int(sel_val.split(".")[0].strip())
+                        ws_t = doc.worksheet("Gestor_Tareas")
+                        row_mod = row_act.to_dict() if hasattr(row_act, "to_dict") else dict(row_act)
+                        if idx_borrar == 0:
+                            if lineas_actuales:
+                                primera_resp = lineas_actuales[0]
+                                m_p = re.match(r'^\[(.*?)\]\s*([^:]+):\s*(.*)$', primera_resp)
+                                row_mod['Instruccion'] = m_p.group(3).strip() if m_p else primera_resp
+                                nuevo_hist = "\n".join(lineas_actuales[1:])
+                                actualizar_tarea_en_sheet(ws_t, headers_tareas, row_mod, row_mod.get('Status', 'Pendiente'), nuevo_hist)
+                            else:
+                                actualizar_tarea_en_sheet(ws_t, headers_tareas, row_mod, "Eliminado", "")
+                        else:
+                            pos_lista = idx_borrar - 1
+                            if 0 <= pos_lista < len(lineas_actuales):
+                                nuevas_lineas = [l for i, l in enumerate(lineas_actuales) if i != pos_lista]
+                                nuevo_hist = "\n".join(nuevas_lineas)
+                                actualizar_tarea_en_sheet(ws_t, headers_tareas, row_mod, row_mod.get('Status', 'Pendiente'), nuevo_hist)
+                        leer_tareas_normalizadas.clear()
+
+                    with st.expander("🗑️ Borrar un mensaje enviado por error en este chat", expanded=False):
+                        c_del_sel, c_del_btn = st.columns([3.4, 1.4], vertical_alignment="bottom")
+                        with c_del_sel:
+                            st.selectbox(
+                                "Selecciona la línea que deseas eliminar:",
+                                options=opciones_lineas_del,
+                                index=len(opciones_lineas_del) - 1,
+                                key=key_sel_del
+                            )
+                        with c_del_btn:
+                            st.button(
+                                "🗑️ Eliminar Línea",
+                                key=f"btn_del_msg_{chat_sel_row}",
+                                use_container_width=True,
+                                on_click=eliminar_linea_chat_cb,
+                                args=(row_activa, lineas_hist_del, key_sel_del)
+                            )
             else:
                 st.info("🎉 No tienes conversaciones ni tareas activas por el momento.")
 

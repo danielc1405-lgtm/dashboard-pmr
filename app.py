@@ -2702,49 +2702,49 @@ def renderizar_widget_tareas_flotante():
                 elif sel_act_filtro and opciones_ids and st.session_state['chat_activo_gs_row'] not in opciones_ids:
                     st.session_state['chat_activo_gs_row'] = opciones_ids[0]
 
-                    with st.container(height=320, border=True, key="pmr_lista_temas_scroll"):
-                        if not opciones_ids:
-                            st.caption("Sin coincidencias para tu búsqueda.")
-                        for gs_r in opciones_ids:
-                            fila_c = chats_ordenados[chats_ordenados['GS_Row'] == gs_r].iloc[0]
-                            ref_c = str(fila_c.get('Siniestro / Taller / Piezas', 'General')).strip()
-                            icono = "🔴" if fila_c.get('_prio', 1) == 0 else "🟢"
+                with st.container(height=320, border=True, key="pmr_lista_temas_scroll"):
+                    if not opciones_ids:
+                        st.caption("Sin coincidencias para tu búsqueda.")
+                    for gs_r in opciones_ids:
+                        fila_c = chats_ordenados[chats_ordenados['GS_Row'] == gs_r].iloc[0]
+                        ref_c = str(fila_c.get('Siniestro / Taller / Piezas', 'General')).strip()
+                        icono = "🔴" if fila_c.get('_prio', 1) == 0 else "🟢"
 
-                            if ref_c.lower().startswith("general"):
-                                titulo_l1 = ref_c.replace("General:", "").replace("GENERAL:", "").strip() or "Tema General"
-                                if len(titulo_l1) > 32:
-                                    titulo_l1 = titulo_l1[:31].rstrip() + "…"
-                                linea_1 = f"{icono} 📌 {titulo_l1}"
-                            else:
-                                partes_r = [p.strip() for p in ref_c.split("|")]
-                                id_s_c = partes_r[0].removesuffix('.0')
-                                info_s = mapa_info_sin.get(id_s_c.upper(), {})
-                                fallback_auto = partes_r[1] if (len(partes_r) > 1 and not partes_r[1].startswith("⚙️")) else ""
-                                auto_c = acortar_auto_chat(info_s.get("marca", ""), info_s.get("modelo", ""), fallback_auto)
-                                tall_c = acortar_taller_chat(info_s.get("taller", ""))
-                                bloques_l1 = [b for b in [id_s_c, auto_c, tall_c] if b]
-                                linea_1 = f"{icono} " + " · ".join(bloques_l1)
+                        if ref_c.lower().startswith("general"):
+                            titulo_l1 = ref_c.replace("General:", "").replace("GENERAL:", "").strip() or "Tema General"
+                            if len(titulo_l1) > 32:
+                                titulo_l1 = titulo_l1[:31].rstrip() + "…"
+                            linea_1 = f"{icono} 📌 {titulo_l1}"
+                        else:
+                            partes_r = [p.strip() for p in ref_c.split("|")]
+                            id_s_c = partes_r[0].removesuffix('.0')
+                            info_s = mapa_info_sin.get(id_s_c.upper(), {})
+                            fallback_auto = partes_r[1] if (len(partes_r) > 1 and not partes_r[1].startswith("⚙️")) else ""
+                            auto_c = acortar_auto_chat(info_s.get("marca", ""), info_s.get("modelo", ""), fallback_auto)
+                            tall_c = acortar_taller_chat(info_s.get("taller", ""))
+                            bloques_l1 = [b for b in [id_s_c, auto_c, tall_c] if b]
+                            linea_1 = f"{icono} " + " · ".join(bloques_l1)
 
-                            quienes_txt = formatear_participantes_corto(
-                                fila_c.get('Emisor', ''),
-                                fila_c.get('Receptor', ''),
-                                usuario_activo_real,
-                                grupos_identidad
-                            )
-                            hora_txt = str(fila_c.get('_hora_corta', '')).strip()
-                            linea_2 = f"{quienes_txt} · {hora_txt}" if hora_txt else quienes_txt
-                            es_seleccionado = (st.session_state['chat_activo_gs_row'] == gs_r)
+                        quienes_txt = formatear_participantes_corto(
+                            fila_c.get('Emisor', ''),
+                            fila_c.get('Receptor', ''),
+                            usuario_activo_real,
+                            grupos_identidad
+                        )
+                        hora_txt = str(fila_c.get('_hora_corta', '')).strip()
+                        linea_2 = f"{quienes_txt} · {hora_txt}" if hora_txt else quienes_txt
+                        es_seleccionado = (st.session_state['chat_activo_gs_row'] == gs_r)
 
-                            st.button(
-                                f"{linea_1}\n{linea_2}",
-                                key=f"sel_chat_btn_{gs_r}",
-                                type="primary" if es_seleccionado else "secondary",
-                                use_container_width=True,
-                                on_click=seleccionar_chat_cb,
-                                args=(gs_r,)
-                            )
+                        st.button(
+                            f"{linea_1}\n{linea_2}",
+                            key=f"sel_chat_btn_{gs_r}",
+                            type="primary" if es_seleccionado else "secondary",
+                            use_container_width=True,
+                            on_click=seleccionar_chat_cb,
+                            args=(gs_r,)
+                        )
 
-                with col_ventana:
+            with col_ventana:
                     chat_sel_row = st.session_state['chat_activo_gs_row']
                     row_activa = chats_ordenados[chats_ordenados['GS_Row'] == chat_sel_row].iloc[0]
                     soy_emisor_chat = es_mismo_usuario(usuario_activo_real, row_activa.get('Emisor', ''), grupos_identidad)

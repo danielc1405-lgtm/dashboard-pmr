@@ -2628,7 +2628,52 @@ def renderizar_widget_tareas_flotante():
         lbl_chats = f"💬 Chats ({n_atencion} nuevos)" if n_atencion > 0 else f"💬 Chats Activos ({len(chats_activos)})"
         tabs_tareas = st.tabs([lbl_chats, "➕ Nuevo Chat / Tarea", f"📁 Finalizados ({len(chats_finalizados)})"])
 
-# --- TAB 1: CHATS ACTIVOS ---
+        st.markdown("""
+            <style>
+            /* Estirar la lista de Activos y Finalizados para rellenar toda la altura disponible */
+            .st-key-pmr_lista_temas_scroll,
+            .st-key-pmr_lista_temas_scroll > div[data-testid="stVerticalBlock"],
+            .st-key-pmr_lista_temas_scroll > div[data-testid="stVerticalBlockBorderWrapper"],
+            .st-key-pmr_lista_temas_scroll div[style*="height"],
+            .st-key-pmr_lista_fin_scroll,
+            .st-key-pmr_lista_fin_scroll > div[data-testid="stVerticalBlock"],
+            .st-key-pmr_lista_fin_scroll > div[data-testid="stVerticalBlockBorderWrapper"],
+            .st-key-pmr_lista_fin_scroll div[style*="height"] {
+                height: calc(100vh - 210px) !important;
+                max-height: calc(100vh - 210px) !important;
+                min-height: 300px !important;
+                scrollbar-width: thin !important;
+                scrollbar-color: #E50914 #141720 !important;
+            }
+            /* Alinear tarjetas de Finalizados en 2 líneas igual que Activos */
+            .st-key-pmr_lista_fin_scroll button {
+                height: auto !important;
+                min-height: 3.1rem !important;
+                padding: 7px 12px !important;
+                display: flex !important;
+                justify-content: flex-start !important;
+                align-items: flex-start !important;
+                text-align: left !important;
+                white-space: normal !important;
+            }
+            .st-key-pmr_lista_fin_scroll button > div,
+            .st-key-pmr_lista_fin_scroll button [data-testid="stMarkdownContainer"] {
+                width: 100% !important;
+                text-align: left !important;
+                margin-left: 0px !important;
+            }
+            .st-key-pmr_lista_fin_scroll button p {
+                white-space: pre-line !important;
+                line-height: 1.3 !important;
+                font-size: 0.81rem !important;
+                text-align: left !important;
+                width: 100% !important;
+                margin: 0px !important;
+            }
+            </style>
+        """, unsafe_allow_html=True)
+
+        # --- TAB 1: CHATS ACTIVOS ---
         with tabs_tareas[0]:
             if not chats_activos.empty:
                 col_lista, col_ventana = st.columns([1.35, 2.65], gap="medium")

@@ -2262,28 +2262,69 @@ def renderizar_hilo_chat(row, usuario_activo_real, grupos_identidad):
                         pasos++;
                     }}
 
-                    const listaBox = parentDoc.querySelector('.st-key-pmr_lista_temas_scroll');
-                    if (listaBox) {{
+                    ['.st-key-pmr_lista_temas_scroll', '.st-key-pmr_lista_fin_scroll'].forEach(sel => {{
+                        const listaBox = parentDoc.querySelector(sel);
+                        if (!listaBox) return;
                         const rectL = listaBox.getBoundingClientRect();
-                        if (rectL.top > 0) {{
-                            const hLista = Math.max(220, Math.floor(pWin.innerHeight - rectL.top - 22));
-                            listaBox.style.setProperty('height', hLista + 'px', 'important');
-                            listaBox.style.setProperty('max-height', hLista + 'px', 'important');
-                            listaBox.style.setProperty('min-height', hLista + 'px', 'important');
-                            listaBox.style.setProperty('box-sizing', 'border-box', 'important');
-                            if (listaBox.parentElement && listaBox.parentElement.children.length === 1 && !listaBox.parentElement.matches('[data-testid="stColumn"]')) {{
-                                listaBox.parentElement.style.setProperty('height', hLista + 'px', 'important');
-                                listaBox.parentElement.style.setProperty('max-height', hLista + 'px', 'important');
+                        if (rectL.top <= 0) return;
+                        const hLista = Math.max(240, Math.floor(pWin.innerHeight - rectL.top - 22));
+                        listaBox.style.setProperty('height', hLista + 'px', 'important');
+                        listaBox.style.setProperty('max-height', hLista + 'px', 'important');
+                        listaBox.style.setProperty('min-height', hLista + 'px', 'important');
+                        listaBox.style.setProperty('box-sizing', 'border-box', 'important');
+
+                        let pL = listaBox.parentElement;
+                        let pasosL = 0;
+                        while (pL && pasosL < 3 && !pL.matches('[data-testid="stColumn"]')) {{
+                            if (pL.children.length === 1) {{
+                                pL.style.setProperty('height', hLista + 'px', 'important');
+                                pL.style.setProperty('max-height', hLista + 'px', 'important');
                             }}
-                            listaBox.querySelectorAll('div[style*="height"]').forEach(d => {{
-                                d.style.setProperty('height', '100%', 'important');
-                                d.style.setProperty('max-height', '100%', 'important');
-                            }});
+                            pL = pL.parentElement;
+                            pasosL++;
                         }}
-                    }}
+
+                        listaBox.querySelectorAll('div').forEach(d => {{
+                            if (d.closest('button')) return;
+                            const cs = pWin.getComputedStyle(d);
+                            const esScroll = (cs.overflowY === 'auto' || cs.overflowY === 'scroll');
+                            const tieneHInline = d.hasAttribute('style') && d.getAttribute('style').includes('height');
+                            if (esScroll || tieneHInline) {{
+                                d.style.setProperty('height', hLista + 'px', 'important');
+                                d.style.setProperty('max-height', hLista + 'px', 'important');
+                                d.style.setProperty('min-height', hLista + 'px', 'important');
+                            }}
+                        }});
+                    }});
 
                     bajarAlFondo();
                 }} catch (e) {{}}
+            }}
+
+            ajustarPanelesTareas();
+            window.addEventListener('load', ajustarPanelesTareas);
+            setTimeout(ajustarPanelesTareas, 150);
+            setTimeout(ajustarPanelesTareas, 450);
+            try {{
+                const pWinR = window.parent;
+                const myIfObs = window.frameElement;
+                if (myIfObs && pWinR.IntersectionObserver) {{
+                    const obs = new pWinR.IntersectionObserver((entries) => {{
+                        if (entries.some(en => en.isIntersecting)) {{
+                            ajustarPanelesTareas();
+                            setTimeout(ajustarPanelesTareas, 120);
+                        }}
+                    }});
+                    obs.observe(myIfObs);
+                }}
+                if (myIfObs && myIfObs.getBoundingClientRect().top > 0) {{
+                    if (pWinR._pmrResizeHandler) {{
+                        pWinR.removeEventListener('resize', pWinR._pmrResizeHandler);
+                    }}
+                    pWinR._pmrResizeHandler = ajustarPanelesTareas;
+                    pWinR.addEventListener('resize', pWinR._pmrResizeHandler);
+                }}
+            }} catch (e) {{}}
             }}
 
             ajustarPanelesTareas();
@@ -2498,6 +2539,7 @@ def renderizar_widget_tareas_flotante():
             width: 100% !important;
             margin: 0px !important;
         }
+        </style>
     """, unsafe_allow_html=True)
 
     # --- BOTÓN FIJO EN ESQUINA SUPERIOR DERECHA (ESTADO MINIMIZADO) ---
@@ -2630,18 +2672,8 @@ def renderizar_widget_tareas_flotante():
 
         st.markdown("""
             <style>
-            /* Estirar el wrapper padre y la caja de Activos y Finalizados hasta abajo */
-            div[data-testid="stLayoutWrapper"]:has(> .st-key-pmr_lista_temas_scroll),
-            div[data-testid="stElementContainer"]:has(> .st-key-pmr_lista_temas_scroll),
-            div[data-testid="stVerticalBlockBorderWrapper"]:has(> div > .st-key-pmr_lista_temas_scroll),
             .st-key-pmr_lista_temas_scroll,
-            div[data-testid="stLayoutWrapper"]:has(> .st-key-pmr_lista_fin_scroll),
-            div[data-testid="stElementContainer"]:has(> .st-key-pmr_lista_fin_scroll),
-            div[data-testid="stVerticalBlockBorderWrapper"]:has(> div > .st-key-pmr_lista_fin_scroll),
             .st-key-pmr_lista_fin_scroll {
-                height: calc(100vh - 225px) !important;
-                max-height: calc(100vh - 225px) !important;
-                min-height: 300px !important;
                 scrollbar-width: thin !important;
                 scrollbar-color: #E50914 #141720 !important;
             }
@@ -2747,7 +2779,7 @@ def renderizar_widget_tareas_flotante():
                     elif sel_act_filtro and opciones_ids and st.session_state['chat_activo_gs_row'] not in opciones_ids:
                         st.session_state['chat_activo_gs_row'] = opciones_ids[0]
 
-                    with st.container(height=320, border=True, key="pmr_lista_temas_scroll"):
+                    with st.container(height=650, border=True, key="pmr_lista_temas_scroll"):
                         if not opciones_ids:
                             st.caption("Sin coincidencias para tu búsqueda.")
                         for gs_r in opciones_ids:
@@ -3141,7 +3173,7 @@ def renderizar_widget_tareas_flotante():
                     elif sel_fin_filtro and opciones_ids_fin and st.session_state['chat_fin_gs_row'] not in opciones_ids_fin:
                         st.session_state['chat_fin_gs_row'] = opciones_ids_fin[0]
 
-                    with st.container(height=420, border=True, key="pmr_lista_fin_scroll"):
+                    with st.container(height=650, border=True, key="pmr_lista_fin_scroll"):
                         if not opciones_ids_fin:
                             st.caption("Sin coincidencias.")
                         for gs_r in opciones_ids_fin:

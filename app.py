@@ -2630,20 +2630,21 @@ def renderizar_widget_tareas_flotante():
 
         st.markdown("""
             <style>
-            /* Estirar la lista de Activos y Finalizados para rellenar toda la altura disponible */
+            /* Estirar el wrapper padre y la caja de Activos y Finalizados hasta abajo */
+            div[data-testid="stLayoutWrapper"]:has(> .st-key-pmr_lista_temas_scroll),
+            div[data-testid="stElementContainer"]:has(> .st-key-pmr_lista_temas_scroll),
+            div[data-testid="stVerticalBlockBorderWrapper"]:has(> div > .st-key-pmr_lista_temas_scroll),
             .st-key-pmr_lista_temas_scroll,
-            .st-key-pmr_lista_temas_scroll > div[data-testid="stVerticalBlock"],
-            .st-key-pmr_lista_temas_scroll > div[data-testid="stVerticalBlockBorderWrapper"],
-            .st-key-pmr_lista_temas_scroll div[style*="height"],
-            .st-key-pmr_lista_fin_scroll,
-            .st-key-pmr_lista_fin_scroll > div[data-testid="stVerticalBlock"],
-            .st-key-pmr_lista_fin_scroll > div[data-testid="stVerticalBlockBorderWrapper"],
-            .st-key-pmr_lista_fin_scroll div[style*="height"] {
-                height: calc(100vh - 210px) !important;
-                max-height: calc(100vh - 210px) !important;
+            div[data-testid="stLayoutWrapper"]:has(> .st-key-pmr_lista_fin_scroll),
+            div[data-testid="stElementContainer"]:has(> .st-key-pmr_lista_fin_scroll),
+            div[data-testid="stVerticalBlockBorderWrapper"]:has(> div > .st-key-pmr_lista_fin_scroll),
+            .st-key-pmr_lista_fin_scroll {
+                height: calc(100vh - 225px) !important;
+                max-height: calc(100vh - 225px) !important;
                 min-height: 300px !important;
                 scrollbar-width: thin !important;
                 scrollbar-color: #E50914 #141720 !important;
+            }
             }
             /* Alinear tarjetas de Finalizados en 2 líneas igual que Activos */
             .st-key-pmr_lista_fin_scroll button {

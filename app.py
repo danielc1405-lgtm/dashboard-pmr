@@ -2223,51 +2223,60 @@ def renderizar_hilo_chat(row, usuario_activo_real, grupos_identidad):
 
             function ajustarPanelesTareas() {{
                 if (!esIndependiente) {{ bajarAlFondo(); return; }}
+                const pWin = window.parent;
+                const parentDoc = pWin.document;
+                const myIframe = window.frameElement;
+
                 try {{
-                    const pWin = window.parent;
-                    const parentDoc = pWin.document;
-                    const myIframe = window.frameElement;
-                    if (!myIframe) return;
-
-                    const rectIf = myIframe.getBoundingClientRect();
-                    if (rectIf.top <= 0) return;
-
-                    const inBox = parentDoc.querySelector('.st-key-pmr_chat_input_box');
-                    const hIn = (inBox && inBox.getBoundingClientRect().height > 20) ? inBox.getBoundingClientRect().height : 64;
-                    const hChat = Math.max(220, Math.floor(pWin.innerHeight - rectIf.top - hIn - 82));
-
-                    myIframe.setAttribute('height', String(hChat));
-                    myIframe.style.setProperty('height', hChat + 'px', 'important');
-                    myIframe.style.setProperty('min-height', hChat + 'px', 'important');
-                    myIframe.style.setProperty('max-height', hChat + 'px', 'important');
-                    myIframe.style.setProperty('display', 'block', 'important');
-
-                    let cur = myIframe.parentElement;
-                    let pasos = 0;
-                    while (cur && pasos < 7) {{
-                        if (cur.matches('[data-testid="stColumn"]') || cur.classList.contains('st-key-pmr_chat_float_open')) break;
-                        cur.style.setProperty('height', hChat + 'px', 'important');
-                        cur.style.setProperty('min-height', hChat + 'px', 'important');
-                        cur.style.setProperty('max-height', hChat + 'px', 'important');
-                        cur.style.setProperty('flex', 'none', 'important');
-                        cur.style.setProperty('overflow', 'visible', 'important');
-                        if (cur.classList.contains('st-key-pmr_chat_msgs_box')) {{
-                            if (cur.parentElement && cur.parentElement.children.length === 1 && !cur.parentElement.matches('[data-testid="stColumn"]')) {{
-                                cur.parentElement.style.setProperty('height', 'auto', 'important');
-                                cur.parentElement.style.setProperty('flex', 'none', 'important');
+                    if (myIframe) {{
+                        const rectIf = myIframe.getBoundingClientRect();
+                        if (rectIf.top > 0) {{
+                            const esTabActivos = !!myIframe.closest('.st-key-pmr_chat_msgs_box');
+                            let hChat = 520;
+                            if (esTabActivos) {{
+                                const inBox = parentDoc.querySelector('.st-key-pmr_chat_input_box');
+                                const hIn = (inBox && inBox.getBoundingClientRect().height > 20) ? inBox.getBoundingClientRect().height : 64;
+                                hChat = Math.max(260, Math.floor(pWin.innerHeight - rectIf.top - hIn - 82));
+                            }} else {{
+                                hChat = Math.max(300, Math.floor(pWin.innerHeight - rectIf.top - 24));
                             }}
-                            break;
-                        }}
-                        cur = cur.parentElement;
-                        pasos++;
-                    }}
 
+                            myIframe.setAttribute('height', String(hChat));
+                            myIframe.style.setProperty('height', hChat + 'px', 'important');
+                            myIframe.style.setProperty('min-height', hChat + 'px', 'important');
+                            myIframe.style.setProperty('max-height', hChat + 'px', 'important');
+                            myIframe.style.setProperty('display', 'block', 'important');
+
+                            let cur = myIframe.parentElement;
+                            let pasos = 0;
+                            while (cur && pasos < 7) {{
+                                if (cur.matches('[data-testid="stColumn"]') || cur.classList.contains('st-key-pmr_chat_float_open')) break;
+                                cur.style.setProperty('height', hChat + 'px', 'important');
+                                cur.style.setProperty('min-height', hChat + 'px', 'important');
+                                cur.style.setProperty('max-height', hChat + 'px', 'important');
+                                cur.style.setProperty('flex', 'none', 'important');
+                                cur.style.setProperty('overflow', 'visible', 'important');
+                                if (cur.classList.contains('st-key-pmr_chat_msgs_box')) {{
+                                    if (cur.parentElement && cur.parentElement.children.length === 1 && !cur.parentElement.matches('[data-testid="stColumn"]')) {{
+                                        cur.parentElement.style.setProperty('height', 'auto', 'important');
+                                        cur.parentElement.style.setProperty('flex', 'none', 'important');
+                                    }}
+                                    break;
+                                }}
+                                cur = cur.parentElement;
+                                pasos++;
+                            }}
+                        }}
+                    }}
+                }} catch (e) {{}}
+
+                try {{
                     ['.st-key-pmr_lista_temas_scroll', '.st-key-pmr_lista_fin_scroll'].forEach(sel => {{
                         const listaBox = parentDoc.querySelector(sel);
                         if (!listaBox) return;
                         const rectL = listaBox.getBoundingClientRect();
                         if (rectL.top <= 0) return;
-                        const hLista = Math.max(240, Math.floor(pWin.innerHeight - rectL.top - 22));
+                        const hLista = Math.max(260, Math.floor(pWin.innerHeight - rectL.top - 22));
                         listaBox.style.setProperty('height', hLista + 'px', 'important');
                         listaBox.style.setProperty('max-height', hLista + 'px', 'important');
                         listaBox.style.setProperty('min-height', hLista + 'px', 'important');
@@ -2287,18 +2296,43 @@ def renderizar_hilo_chat(row, usuario_activo_real, grupos_identidad):
                         listaBox.querySelectorAll('div').forEach(d => {{
                             if (d.closest('button')) return;
                             const cs = pWin.getComputedStyle(d);
-                            const esScroll = (cs.overflowY === 'auto' || cs.overflowY === 'scroll');
-                            const tieneHInline = d.hasAttribute('style') && d.getAttribute('style').includes('height');
-                            if (esScroll || tieneHInline) {{
+                            if (cs.overflowY === 'auto' || cs.overflowY === 'scroll') {{
                                 d.style.setProperty('height', hLista + 'px', 'important');
                                 d.style.setProperty('max-height', hLista + 'px', 'important');
                                 d.style.setProperty('min-height', hLista + 'px', 'important');
                             }}
                         }});
                     }});
-
-                    bajarAlFondo();
                 }} catch (e) {{}}
+
+                bajarAlFondo();
+            }}
+
+            ajustarPanelesTareas();
+            window.addEventListener('load', ajustarPanelesTareas);
+            setTimeout(ajustarPanelesTareas, 150);
+            setTimeout(ajustarPanelesTareas, 450);
+            setTimeout(ajustarPanelesTareas, 900);
+            try {{
+                const pWinR = window.parent;
+                const myIfObs = window.frameElement;
+                if (myIfObs && pWinR.IntersectionObserver) {{
+                    const obs = new pWinR.IntersectionObserver((entries) => {{
+                        if (entries.some(en => en.isIntersecting)) {{
+                            ajustarPanelesTareas();
+                            setTimeout(ajustarPanelesTareas, 150);
+                        }}
+                    }});
+                    obs.observe(myIfObs);
+                }}
+                if (myIfObs && myIfObs.getBoundingClientRect().top > 0) {{
+                    if (pWinR._pmrResizeHandler) {{
+                        pWinR.removeEventListener('resize', pWinR._pmrResizeHandler);
+                    }}
+                    pWinR._pmrResizeHandler = ajustarPanelesTareas;
+                    pWinR.addEventListener('resize', pWinR._pmrResizeHandler);
+                }}
+            }} catch (e) {{}}
             }}
 
             ajustarPanelesTareas();
@@ -2340,14 +2374,129 @@ def renderizar_hilo_chat(row, usuario_activo_real, grupos_identidad):
                 pWinR.addEventListener('resize', pWinR._pmrResizeHandler);
             }} catch (e) {{}}
 
+            async function _pmrSrcABlob(src, winObj) {{
+                if (src && src.startsWith('data:')) {{
+                    const idxComa = src.indexOf(',');
+                    const meta = src.slice(0, idxComa);
+                    const b64 = src.slice(idxComa + 1);
+                    const m = meta.match(/:(.*?);/);
+                    const mime = m ? m[1] : 'image/jpeg';
+                    const bin = atob(b64);
+                    const bytes = new Uint8Array(bin.length);
+                    for (let i = 0; i < bin.length; i++) {{ bytes[i] = bin.charCodeAt(i); }}
+                    const blob = new winObj.Blob([bytes], {{ type: mime }});
+                    const ext = (mime.split('/')[1] || 'jpg').replace('jpeg', 'jpg').split('+')[0];
+                    return {{ url: winObj.URL.createObjectURL(blob), ext: ext }};
+                }}
+                const resp = await fetch(src);
+                const blob = await resp.blob();
+                return {{ url: winObj.URL.createObjectURL(blob), ext: 'jpg' }};
+            }}
+
+            async function _pmrDescargarArchivo(src, nombreBase) {{
+                let tWin = window, tDoc = document;
+                try {{ if (window.parent && window.parent.document) {{ tWin = window.parent; tDoc = window.parent.document; }} }} catch (e) {{}}
+                try {{
+                    const res = await _pmrSrcABlob(src, tWin);
+                    const a = tDoc.createElement('a');
+                    a.href = res.url;
+                    a.download = (nombreBase && nombreBase.includes('.')) ? nombreBase : ((nombreBase || 'foto_chat_pmr') + '_' + Date.now() + '.' + res.ext);
+                    a.style.display = 'none';
+                    tDoc.body.appendChild(a);
+                    a.click();
+                    setTimeout(() => {{
+                        try {{ tDoc.body.removeChild(a); tWin.URL.revokeObjectURL(res.url); }} catch (e) {{}}
+                    }}, 4000);
+                }} catch (err) {{
+                    window.open(src, '_blank');
+                }}
+            }}
+
+            async function _pmrAbrirPestana(src) {{
+                let tWin = window;
+                try {{ if (window.parent && window.parent.URL) {{ tWin = window.parent; }} }} catch (e) {{}}
+                try {{
+                    const res = await _pmrSrcABlob(src, tWin);
+                    tWin.open(res.url, '_blank');
+                }} catch (err) {{
+                    tWin.open(src, '_blank');
+                }}
+            }}
+
             function abrirZoom(src) {{
+                if (!src) return;
+                try {{
+                    const pWin = window.parent;
+                    const pDoc = pWin.document;
+                    let ov = pDoc.getElementById('pmr-global-zoom-ov');
+                    if (!ov) {{
+                        ov = pDoc.createElement('div');
+                        ov.id = 'pmr-global-zoom-ov';
+                        ov.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;background:rgba(0,0,0,0.92);z-index:2147483647;display:none;flex-direction:column;align-items:center;justify-content:center;padding:20px;box-sizing:border-box;';
+                        ov.innerHTML =
+                            '<img id="pmr-global-zoom-img" src="" style="max-width:92vw;max-height:80vh;object-fit:contain;border-radius:10px;box-shadow:0 8px 32px rgba(0,0,0,0.85);cursor:default;" />' +
+                            '<div id="pmr-global-zoom-bar" style="margin-top:14px;display:flex;gap:12px;flex-wrap:wrap;justify-content:center;">' +
+                            '  <button id="pmr-global-zoom-dl" type="button" style="background:#00A884;color:#fff;border:none;padding:8px 16px;border-radius:7px;font-size:14px;font-weight:600;cursor:pointer;">⬇️ Descargar Imagen</button>' +
+                            '  <button id="pmr-global-zoom-tab" type="button" style="background:#1F6FEB;color:#fff;border:none;padding:8px 16px;border-radius:7px;font-size:14px;font-weight:600;cursor:pointer;">↗️ Abrir en pestaña</button>' +
+                            '  <button id="pmr-global-zoom-cls" type="button" style="background:#374045;color:#fff;border:none;padding:8px 16px;border-radius:7px;font-size:14px;font-weight:600;cursor:pointer;">✖ Cerrar</button>' +
+                            '</div>';
+                        ov.addEventListener('click', (ev) => {{
+                            if (ev.target === ov) ov.style.display = 'none';
+                        }});
+                        pDoc.addEventListener('keydown', (ev) => {{
+                            if (ev.key === 'Escape' && ov.style.display === 'flex') ov.style.display = 'none';
+                        }});
+                        pDoc.body.appendChild(ov);
+                    }}
+                    const imgEl = pDoc.getElementById('pmr-global-zoom-img');
+                    const btnDl = pDoc.getElementById('pmr-global-zoom-dl');
+                    const btnTab = pDoc.getElementById('pmr-global-zoom-tab');
+                    const btnCls = pDoc.getElementById('pmr-global-zoom-cls');
+                    imgEl.src = src;
+                    imgEl.onclick = (ev) => ev.stopPropagation();
+                    btnDl.onclick = (ev) => {{ ev.stopPropagation(); _pmrDescargarArchivo(src, 'foto_chat_pmr'); }};
+                    btnTab.onclick = (ev) => {{ ev.stopPropagation(); _pmrAbrirPestana(src); }};
+                    btnCls.onclick = (ev) => {{ ev.stopPropagation(); ov.style.display = 'none'; }};
+                    ov.style.display = 'flex';
+                    return;
+                }} catch (e) {{}}
+
                 const ov = document.getElementById('zoom-overlay');
                 document.getElementById('zoom-img').src = src;
-                document.getElementById('zoom-dl').href = src;
+                const dl = document.getElementById('zoom-dl');
+                dl.href = '#';
+                dl.onclick = (ev) => {{ ev.preventDefault(); ev.stopPropagation(); _pmrDescargarArchivo(src, 'foto_chat_pmr'); }};
                 ov.style.display = 'flex';
             }}
+
             function cerrarZoom() {{
-                document.getElementById('zoom-overlay').style.display = 'none';
+                try {{
+                    const ovG = window.parent.document.getElementById('pmr-global-zoom-ov');
+                    if (ovG) ovG.style.display = 'none';
+                }} catch (e) {{}}
+                const ov = document.getElementById('zoom-overlay');
+                if (ov) ov.style.display = 'none';
+            }}
+
+            if (vp) {{
+                vp.addEventListener('click', (ev) => {{
+                    const img = ev.target.closest('img.chat-img');
+                    if (img && img.src && !img.getAttribute('onclick')) {{
+                        ev.preventDefault();
+                        ev.stopPropagation();
+                        abrirZoom(img.src);
+                        return;
+                    }}
+                    const docLink = ev.target.closest('a.doc-link');
+                    if (docLink) {{
+                        const href = docLink.getAttribute('href') || '';
+                        if (href.startsWith('data:')) {{
+                            ev.preventDefault();
+                            ev.stopPropagation();
+                            _pmrDescargarArchivo(href, docLink.getAttribute('download') || 'archivo_pmr');
+                        }}
+                    }}
+                }});
             }}
 
             function enviarBlobAlUploader(blob) {{
@@ -2428,7 +2577,7 @@ def renderizar_hilo_chat(row, usuario_activo_real, grupos_identidad):
     </body>
     </html>
     """
-    components.html(iframe_html, height=300, scrolling=False)
+    components.html(iframe_html, height=520, scrolling=False)
 
 def contar_tareas_pendientes(usuario):
     try:
@@ -2718,9 +2867,17 @@ def renderizar_widget_tareas_flotante():
                     cargar_fotos_chat_sheets.clear()
 
                 with col_lista:
-                    c_tit, c_ref_btn = st.columns([3, 1], vertical_alignment="center")
+                    c_tit, c_txt_busq, c_ref_btn = st.columns([1.25, 1.85, 0.45], vertical_alignment="center")
                     c_tit.markdown(f"##### 📋 Temas ({len(chats_activos)})")
-                    c_ref_btn.button("🔄", key="btn_ref_wa_list", help="Actualizar mensajes", on_click=refrescar_lista_cb)
+                    with c_txt_busq:
+                        busqueda_texto_chat = st.text_input(
+                            "Buscar texto:",
+                            placeholder="🔍 Texto en chats...",
+                            label_visibility="collapsed",
+                            key="inp_buscar_texto_chat_wa"
+                        ).strip().lower()
+                    with c_ref_btn:
+                        st.button("🔄", key="btn_ref_wa_list", help="Actualizar mensajes", use_container_width=True, on_click=refrescar_lista_cb)
 
                     c_busq, c_ord = st.columns([1.65, 1.15], vertical_alignment="center")
                     with c_ord:
@@ -2771,12 +2928,24 @@ def renderizar_widget_tareas_flotante():
                     else:
                         chats_filtrados = chats_ordenados.copy()
 
+                    if busqueda_texto_chat and not chats_filtrados.empty:
+                        def coincide_texto_act(r):
+                            ref_txt = str(r.get('Siniestro / Taller / Piezas', '')).lower()
+                            id_s = ref_txt.split('|')[0].strip().upper()
+                            if id_s.endswith('.0'):
+                                id_s = id_s[:-2]
+                            taller_txt = str(mapa_taller_sin.get(id_s, '')).lower()
+                            todo = f"{ref_txt} {taller_txt} {str(r.get('Emisor', '')).lower()} {str(r.get('Receptor', '')).lower()} {str(r.get('Instruccion', '')).lower()} {str(r.get('Respuesta', '')).lower()}"
+                            return all(palabra in todo for palabra in busqueda_texto_chat.split())
+                        chats_filtrados = chats_filtrados[chats_filtrados.apply(coincide_texto_act, axis=1)].copy()
+
                     opciones_ids_todas = chats_ordenados['GS_Row'].tolist()
                     opciones_ids = chats_filtrados['GS_Row'].tolist()
 
+                    hay_filtro_act = bool(sel_act_filtro or busqueda_texto_chat)
                     if 'chat_activo_gs_row' not in st.session_state or st.session_state['chat_activo_gs_row'] not in opciones_ids_todas:
                         st.session_state['chat_activo_gs_row'] = opciones_ids[0] if opciones_ids else opciones_ids_todas[0]
-                    elif sel_act_filtro and opciones_ids and st.session_state['chat_activo_gs_row'] not in opciones_ids:
+                    elif hay_filtro_act and opciones_ids and st.session_state['chat_activo_gs_row'] not in opciones_ids:
                         st.session_state['chat_activo_gs_row'] = opciones_ids[0]
 
                     with st.container(height=650, border=True, key="pmr_lista_temas_scroll"):
@@ -3150,7 +3319,16 @@ def renderizar_widget_tareas_flotante():
                     opciones_fin_map[etiqueta_f] = gs_id_f
 
                 with col_lista_fin:
-                    st.markdown(f"##### 📁 Finalizados ({len(chats_finalizados)})")
+                    cf_tit, cf_txt = st.columns([1.35, 1.65], vertical_alignment="center")
+                    cf_tit.markdown(f"##### 📁 Finalizados ({len(chats_finalizados)})")
+                    with cf_txt:
+                        busqueda_texto_fin = st.text_input(
+                            "Buscar texto en finalizados:",
+                            placeholder="🔍 Texto en chats...",
+                            label_visibility="collapsed",
+                            key="inp_buscar_texto_chat_fin"
+                        ).strip().lower()
+
                     sel_fin_filtro = st.multiselect(
                         "🔍 Filtrar finalizados:",
                         options=list(opciones_fin_map.keys()),
@@ -3165,12 +3343,24 @@ def renderizar_widget_tareas_flotante():
                     else:
                         chats_fin_visibles = chats_finalizados.copy()
 
+                    if busqueda_texto_fin and not chats_fin_visibles.empty:
+                        def coincide_texto_fin(r):
+                            ref_txt = str(r.get('Siniestro / Taller / Piezas', '')).lower()
+                            id_s = ref_txt.split('|')[0].strip().upper()
+                            if id_s.endswith('.0'):
+                                id_s = id_s[:-2]
+                            taller_txt = str(mapa_taller_sin.get(id_s, '')).lower()
+                            todo = f"{ref_txt} {taller_txt} {str(r.get('Emisor', '')).lower()} {str(r.get('Receptor', '')).lower()} {str(r.get('Instruccion', '')).lower()} {str(r.get('Respuesta', '')).lower()}"
+                            return all(palabra in todo for palabra in busqueda_texto_fin.split())
+                        chats_fin_visibles = chats_fin_visibles[chats_fin_visibles.apply(coincide_texto_fin, axis=1)].copy()
+
                     opciones_ids_fin_todas = chats_finalizados['GS_Row'].tolist()
                     opciones_ids_fin = chats_fin_visibles['GS_Row'].tolist()
 
+                    hay_filtro_fin = bool(sel_fin_filtro or busqueda_texto_fin)
                     if 'chat_fin_gs_row' not in st.session_state or st.session_state['chat_fin_gs_row'] not in opciones_ids_fin_todas:
                         st.session_state['chat_fin_gs_row'] = opciones_ids_fin[0] if opciones_ids_fin else opciones_ids_fin_todas[0]
-                    elif sel_fin_filtro and opciones_ids_fin and st.session_state['chat_fin_gs_row'] not in opciones_ids_fin:
+                    elif hay_filtro_fin and opciones_ids_fin and st.session_state['chat_fin_gs_row'] not in opciones_ids_fin:
                         st.session_state['chat_fin_gs_row'] = opciones_ids_fin[0]
 
                     with st.container(height=650, border=True, key="pmr_lista_fin_scroll"):
@@ -3201,6 +3391,20 @@ def renderizar_widget_tareas_flotante():
                     chat_fin_sel = st.session_state['chat_fin_gs_row']
                     row_fin = chats_finalizados[chats_finalizados['GS_Row'] == chat_fin_sel].iloc[0]
 
+                    def reabrir_chat_cb(row_f):
+                        tz_mx_r = datetime.timezone(datetime.timedelta(hours=-6))
+                        ahora_r = datetime.datetime.now(tz_mx_r).strftime("%d/%m/%Y %H:%M")
+                        hist_prev_r = str(row_f.get('Respuesta', '')).strip()
+                        linea_r = f"[{ahora_r}] {usuario_activo_real}: ♻️ Conversación reabierta"
+                        hist_final_r = f"{hist_prev_r}\n{linea_r}".strip() if hist_prev_r else linea_r
+                        ws_t = doc.worksheet("Gestor_Tareas")
+                        actualizar_tarea_en_sheet(ws_t, headers_tareas, row_f, "Pendiente", hist_final_r)
+                        leer_tareas_normalizadas.clear()
+                        st.session_state['chat_activo_gs_row'] = row_f['GS_Row']
+                        st.session_state['ms_buscar_chat_fin'] = []
+                        st.session_state.pop('chat_fin_gs_row', None)
+                        st.toast("♻️ Chat regresado a Chats Activos", icon="💬")
+
                     ref_completa_fin = str(row_fin.get("Siniestro / Taller / Piezas", "General")).strip()
                     id_sin_fin = ref_completa_fin.split("|")[0].strip().upper()
                     if id_sin_fin.endswith('.0'):
@@ -3208,14 +3412,26 @@ def renderizar_widget_tareas_flotante():
                     taller_fin = mapa_taller_sin.get(id_sin_fin, "")
                     html_taller_fin = f'  |  🏢 <b>Taller:</b> <span style="color:#E9EDEF; font-weight:600;">{taller_fin}</span>' if taller_fin else ""
 
-                    st.markdown(
-                        f'<div style="background-color:#1F2C34; padding:10px 14px; border-radius:8px; margin-bottom:4px; border-left:4px solid #8696A0;">'
-                        f'<div style="font-size:0.95rem; font-weight:700; color:#E9EDEF;">🏁 {ref_completa_fin}</div>'
-                        f'<div style="font-size:0.78rem; color:#8696A0;">'
-                        f'👤 <b>Emisor:</b> {row_fin.get("Emisor", "N/A")}  |  🎯 <b>Para:</b> {row_fin.get("Receptor", "N/A")}  |  📌 <b>Estatus:</b> FINALIZADO{html_taller_fin}'
-                        f'</div></div>',
-                        unsafe_allow_html=True
-                    )
+                    c_hdr_fin, c_btn_reabrir = st.columns([4.1, 1.15], vertical_alignment="center")
+                    with c_hdr_fin:
+                        st.markdown(
+                            f'<div style="background-color:#1F2C34; padding:10px 14px; border-radius:8px; margin-bottom:4px; border-left:4px solid #8696A0;">'
+                            f'<div style="font-size:0.95rem; font-weight:700; color:#E9EDEF;">🏁 {ref_completa_fin}</div>'
+                            f'<div style="font-size:0.78rem; color:#8696A0;">'
+                            f'👤 <b>Emisor:</b> {row_fin.get("Emisor", "N/A")}  |  🎯 <b>Para:</b> {row_fin.get("Receptor", "N/A")}  |  📌 <b>Estatus:</b> FINALIZADO{html_taller_fin}'
+                            f'</div></div>',
+                            unsafe_allow_html=True
+                        )
+                    with c_btn_reabrir:
+                        st.button(
+                            "♻️ Reabrir Chat",
+                            key=f"btn_reabrir_chat_fin_{chat_fin_sel}",
+                            type="primary",
+                            use_container_width=True,
+                            help="Regresar esta conversación a Chats Activos",
+                            on_click=reabrir_chat_cb,
+                            args=(row_fin,)
+                        )
 
                     renderizar_hilo_chat(row_fin, usuario_activo_real, grupos_identidad)
             else:

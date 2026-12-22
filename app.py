@@ -2223,11 +2223,11 @@ def renderizar_hilo_chat(row, usuario_activo_real, grupos_identidad):
 
             function ajustarPanelesTareas() {{
                 if (!esIndependiente) {{ bajarAlFondo(); return; }}
-                const pWin = window.parent;
-                const parentDoc = pWin.document;
-                const myIframe = window.frameElement;
-
                 try {{
+                    const pWin = window.parent;
+                    const parentDoc = pWin.document;
+                    const myIframe = window.frameElement;
+
                     if (myIframe) {{
                         const rectIf = myIframe.getBoundingClientRect();
                         if (rectIf.top > 0) {{
@@ -2236,9 +2236,9 @@ def renderizar_hilo_chat(row, usuario_activo_real, grupos_identidad):
                             if (esTabActivos) {{
                                 const inBox = parentDoc.querySelector('.st-key-pmr_chat_input_box');
                                 const hIn = (inBox && inBox.getBoundingClientRect().height > 20) ? inBox.getBoundingClientRect().height : 64;
-                                hChat = Math.max(260, Math.floor(pWin.innerHeight - rectIf.top - hIn - 82));
+                                hChat = Math.max(260, Math.floor(pWin.innerHeight - rectIf.top - hIn - 95));
                             }} else {{
-                                hChat = Math.max(300, Math.floor(pWin.innerHeight - rectIf.top - 24));
+                                hChat = Math.max(300, Math.floor(pWin.innerHeight - rectIf.top - 72));
                             }}
 
                             myIframe.setAttribute('height', String(hChat));
@@ -2268,9 +2268,7 @@ def renderizar_hilo_chat(row, usuario_activo_real, grupos_identidad):
                             }}
                         }}
                     }}
-                }} catch (e) {{}}
 
-                try {{
                     ['.st-key-pmr_lista_temas_scroll', '.st-key-pmr_lista_fin_scroll'].forEach(sel => {{
                         const listaBox = parentDoc.querySelector(sel);
                         if (!listaBox) return;
@@ -2304,7 +2302,6 @@ def renderizar_hilo_chat(row, usuario_activo_real, grupos_identidad):
                         }});
                     }});
                 }} catch (e) {{}}
-
                 bajarAlFondo();
             }}
 
@@ -2338,7 +2335,7 @@ def renderizar_hilo_chat(row, usuario_activo_real, grupos_identidad):
                 if (src && src.startsWith('data:')) {{
                     const idxComa = src.indexOf(',');
                     const meta = src.slice(0, idxComa);
-                    const b64 = src.slice(idxComa + 1).replace(/\\s/g, '');
+                    const b64 = src.slice(idxComa + 1).replace(/[^A-Za-z0-9+/=]/g, '');
                     const m = meta.match(/:(.*?);/);
                     const mime = m ? m[1] : 'image/jpeg';
                     const bin = atob(b64);
@@ -2428,6 +2425,7 @@ def renderizar_hilo_chat(row, usuario_activo_real, grupos_identidad):
                 dl.onclick = (ev) => {{ ev.preventDefault(); ev.stopPropagation(); _pmrDescargarArchivo(src, 'foto_chat_pmr'); }};
                 ov.style.display = 'flex';
             }}
+            window.abrirZoom = abrirZoom;
 
             function cerrarZoom() {{
                 try {{
@@ -2437,11 +2435,12 @@ def renderizar_hilo_chat(row, usuario_activo_real, grupos_identidad):
                 const ov = document.getElementById('zoom-overlay');
                 if (ov) ov.style.display = 'none';
             }}
+            window.cerrarZoom = cerrarZoom;
 
             if (vp) {{
                 vp.addEventListener('click', (ev) => {{
                     const img = ev.target.closest('img.chat-img');
-                    if (img && img.src && !img.getAttribute('onclick')) {{
+                    if (img && img.src) {{
                         ev.preventDefault();
                         ev.stopPropagation();
                         abrirZoom(img.src);
@@ -2507,7 +2506,6 @@ def renderizar_hilo_chat(row, usuario_activo_real, grupos_identidad):
                 parentDoc._pmrPasteHandler = manejarEventoPaste;
                 parentDoc.addEventListener('paste', parentDoc._pmrPasteHandler, true);
 
-                // Activar arrastre (Drag & Drop) en la barra de título de la ventana flotante
                 const floatBox = parentDoc.querySelector('.st-key-pmr_chat_float_open') || parentDoc.querySelector('div[data-testid="stVerticalBlockBorderWrapper"]:has(.pmr-chat-float-open)');
                 const handle = parentDoc.querySelector('.pmr-drag-handle');
                 if (floatBox && handle && !handle._dragBound) {{
@@ -2538,6 +2536,85 @@ def renderizar_hilo_chat(row, usuario_activo_real, grupos_identidad):
     </html>
     """
     components.html(iframe_html, height=520, scrolling=False)
+
+def renderizar_adjuntos_chat_nativo(row, key_prefix="act"):
+    """Muestra un visor/descargador nativo de Streamlit solo si el chat tiene imágenes o documentos vigentes."""
+    texto_all = f"{row.get('Instruccion', '')}\n{row.get('Respuesta', '')}"
+    fotos_ids = re.findall(r'\[FOTO:([A-Za-z0-9]+)\]', texto_all)
+    docs_matches = re.findall(r'\[DOC:([A-Za-z0-9]+)\|([^\]]+)\]', texto_all)
+    if not fotos_ids and not docs_matches:
+        return
+
+    mapa_adj = {}
+    mapa_adj.update(cargar_fotos_chat_sheets())
+    mapa_adj.update(st.session_state.get("cache_fotos_chat_local", {}))
+
+    items_img = []
+    vistos_f = set()
+    for id_f in fotos_ids:
+        id_u = id_f.strip().upper()
+        if id_u in vistos_f or id_u not in mapa_adj:
+            continue
+        vistos_f.add(id_u)
+        items_img.append((id_u, mapa_adj[id_u]))
+
+    items_doc = []
+    vistos_d = set()
+    for id_d, nom_d in docs_matches:
+        id_u = id_d.strip().upper()
+        if id_u in vistos_d or id_u not in mapa_adj:
+            continue
+        vistos_d.add(id_u)
+        items_doc.append((id_u, nom_d.strip(), mapa_adj[id_u]))
+
+    total_adj = len(items_img) + len(items_doc)
+    if total_adj == 0:
+        return
+
+    gs_r = row.get('GS_Row', '0')
+    with st.expander(f"🖼️ Ver en grande / Descargar adjuntos de este chat ({total_adj})", expanded=False):
+        def _decodificar_data_uri(uri_str):
+            if "," not in uri_str:
+                return None, "application/octet-stream", "bin"
+            meta, b64_raw = uri_str.split(",", 1)
+            m_mime = re.search(r':(.*?);', meta)
+            mime_t = m_mime.group(1) if m_mime else "image/jpeg"
+            ext_t = mime_t.split("/")[-1].replace("jpeg", "jpg").split("+")[0]
+            try:
+                return base64.b64decode(b64_raw), mime_t, ext_t
+            except Exception:
+                return None, mime_t, ext_t
+
+        if items_img:
+            cols_g = st.columns(min(3, len(items_img)))
+            for idx_i, (id_u, uri_i) in enumerate(items_img):
+                raw_b, mime_i, ext_i = _decodificar_data_uri(uri_i)
+                if not raw_b:
+                    continue
+                with cols_g[idx_i % len(cols_g)]:
+                    st.image(raw_b, use_container_width=True)
+                    st.download_button(
+                        f"⬇️ Descargar #{idx_i + 1}",
+                        data=raw_b,
+                        file_name=f"chat_{gs_r}_{id_u}.{ext_i}",
+                        mime=mime_i,
+                        use_container_width=True,
+                        key=f"dl_nat_img_{key_prefix}_{gs_r}_{id_u}"
+                    )
+
+        if items_doc:
+            for id_u, nom_d, uri_d in items_doc:
+                raw_b, mime_d, _ = _decodificar_data_uri(uri_d)
+                if not raw_b:
+                    continue
+                st.download_button(
+                    f"📄 Descargar {nom_d}",
+                    data=raw_b,
+                    file_name=nom_d,
+                    mime=mime_d,
+                    use_container_width=True,
+                    key=f"dl_nat_doc_{key_prefix}_{gs_r}_{id_u}"
+                )
 
 def contar_tareas_pendientes(usuario):
     try:
@@ -3155,6 +3232,8 @@ def renderizar_widget_tareas_flotante():
                                 on_click=eliminar_linea_chat_cb,
                                 args=(row_activa, lineas_hist_del, key_sel_del)
                             )
+
+                    renderizar_adjuntos_chat_nativo(row_activa, key_prefix="act")
             else:
                 st.info("🎉 No tienes conversaciones ni tareas activas por el momento.")
 
@@ -3394,6 +3473,7 @@ def renderizar_widget_tareas_flotante():
                         )
 
                     renderizar_hilo_chat(row_fin, usuario_activo_real, grupos_identidad)
+                    renderizar_adjuntos_chat_nativo(row_fin, key_prefix="fin")
             else:
                 st.info("No hay conversaciones finalizadas en el archivo.")
 

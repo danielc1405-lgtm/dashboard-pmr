@@ -2250,7 +2250,7 @@ def renderizar_hilo_chat(row, usuario_activo_real, grupos_identidad):
                             let cur = myIframe.parentElement;
                             let pasos = 0;
                             while (cur && pasos < 7) {{
-                                if (cur.matches('[data-testid="stColumn"]') || cur.classList.contains('st-key-pmr_chat_float_open')) break;
+                                if (cur.matches('[data-testid="stColumn"]') || cur.classList.contains('st-key-pmr_chat_float_open') || cur.children.length > 1) break;
                                 cur.style.setProperty('height', hChat + 'px', 'important');
                                 cur.style.setProperty('min-height', hChat + 'px', 'important');
                                 cur.style.setProperty('max-height', hChat + 'px', 'important');
@@ -2333,52 +2333,12 @@ def renderizar_hilo_chat(row, usuario_activo_real, grupos_identidad):
                     pWinR.addEventListener('resize', pWinR._pmrResizeHandler);
                 }}
             }} catch (e) {{}}
-            }}
-
-            ajustarPanelesTareas();
-            window.addEventListener('load', ajustarPanelesTareas);
-            setTimeout(ajustarPanelesTareas, 150);
-            setTimeout(ajustarPanelesTareas, 450);
-            try {{
-                const pWinR = window.parent;
-                const myIfObs = window.frameElement;
-                if (myIfObs && pWinR.IntersectionObserver) {{
-                    const obs = new pWinR.IntersectionObserver((entries) => {{
-                        if (entries.some(en => en.isIntersecting)) {{
-                            ajustarPanelesTareas();
-                            setTimeout(ajustarPanelesTareas, 120);
-                        }}
-                    }});
-                    obs.observe(myIfObs);
-                }}
-                if (myIfObs && myIfObs.getBoundingClientRect().top > 0) {{
-                    if (pWinR._pmrResizeHandler) {{
-                        pWinR.removeEventListener('resize', pWinR._pmrResizeHandler);
-                    }}
-                    pWinR._pmrResizeHandler = ajustarPanelesTareas;
-                    pWinR.addEventListener('resize', pWinR._pmrResizeHandler);
-                }}
-            }} catch (e) {{}}
-            }}
-
-            ajustarPanelesTareas();
-            window.addEventListener('load', ajustarPanelesTareas);
-            setTimeout(ajustarPanelesTareas, 150);
-            setTimeout(ajustarPanelesTareas, 450);
-            try {{
-                const pWinR = window.parent;
-                if (pWinR._pmrResizeHandler) {{
-                    pWinR.removeEventListener('resize', pWinR._pmrResizeHandler);
-                }}
-                pWinR._pmrResizeHandler = ajustarPanelesTareas;
-                pWinR.addEventListener('resize', pWinR._pmrResizeHandler);
-            }} catch (e) {{}}
 
             async function _pmrSrcABlob(src, winObj) {{
                 if (src && src.startsWith('data:')) {{
                     const idxComa = src.indexOf(',');
                     const meta = src.slice(0, idxComa);
-                    const b64 = src.slice(idxComa + 1);
+                    const b64 = src.slice(idxComa + 1).replace(/\\s/g, '');
                     const m = meta.match(/:(.*?);/);
                     const mime = m ? m[1] : 'image/jpeg';
                     const bin = atob(b64);

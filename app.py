@@ -5914,7 +5914,7 @@ elif vista_actual == "⚙️ Panel Operativo":
             
             col_fecha_lista = [c_f_entrega] if c_f_entrega else []
 
-            if permiso_edicion:
+        if permiso_edicion:
             df_por_recibir['Marcar Recibido'] = False
             cols_visibles = (
                 [c for c in [col_id, 'Vehiculo_Info', col_taller, col_cant, col_desc, col_origen, col_estatus] + col_fecha_lista + [col_remision, col_paqueteria, col_guia, col_precio] if c and c in df_por_recibir.columns]

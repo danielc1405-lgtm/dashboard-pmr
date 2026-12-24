@@ -5915,32 +5915,37 @@ elif vista_actual == "⚙️ Panel Operativo":
             col_fecha_lista = [c_f_entrega] if c_f_entrega else []
 
             if permiso_edicion:
-                df_por_recibir['Marcar Recibido'] = False
-                cols_visibles = (
-                    [c for c in [col_id, 'Vehiculo_Info', col_taller, col_cant, col_desc, col_origen, col_precio, col_estatus] if c in df_por_recibir.columns]
-                    + ['Costo Compra', 'Pago_Liquidado', 'Marcar Recibido']
-                    + [c for c in [col_paqueteria, col_guia] + col_fecha_lista + [col_comentarios] if c in df_por_recibir.columns]
-                )
-                config_cobro = base_config.copy()
-                config_cobro.update({
-                    "Costo Compra": st.column_config.NumberColumn("💲 Costo ($)", format="%.2f", min_value=0.0, step=0.01),
-                    "Pago_Liquidado": st.column_config.CheckboxColumn("💳 Pagado", default=False, help="Marca cuando ya transferiste al taller o proveedor (deja la pieza aquí esperando Recibido en portal)."),
-                    "Marcar Recibido": st.column_config.CheckboxColumn("🏁 Marcar Recibido", default=False)
-                })
-                cols_edit_cobro = ['Costo Compra', 'Pago_Liquidado', 'Marcar Recibido', col_comentarios]
-                df_editado_cobro = st.data_editor(
-                    df_por_recibir[cols_visibles],
-                    column_config=config_cobro,
-                    disabled=[c for c in cols_visibles if c not in cols_edit_cobro],
-                    hide_index=True,
-                    use_container_width=True,
-                    key="ed_cobro"
-                )
-                for col in df_por_recibir.columns: 
-                    if col not in df_editado_cobro.columns: df_editado_cobro[col] = df_por_recibir[col].values
+            df_por_recibir['Marcar Recibido'] = False
+            cols_visibles = (
+                [c for c in [col_id, 'Vehiculo_Info', col_taller, col_cant, col_desc, col_origen, col_estatus] + col_fecha_lista + [col_remision, col_paqueteria, col_guia, col_precio] if c and c in df_por_recibir.columns]
+                + ['Costo Compra', 'Pago_Liquidado', 'Marcar Recibido']
+                + [c for c in [col_comentarios] if c and c in df_por_recibir.columns]
+            )
+            config_cobro = base_config.copy()
+            if col_remision and col_remision in df_por_recibir.columns:
+                config_cobro[col_remision] = st.column_config.TextColumn("📝 Remisión", disabled=True)
+            config_cobro.update({
+                "Costo Compra": st.column_config.NumberColumn("💲 Costo ($)", format="%.2f", min_value=0.0, step=0.01),
+                "Pago_Liquidado": st.column_config.CheckboxColumn("💳 Pagado", default=False, help="Marca cuando ya transferiste al taller o proveedor (deja la pieza aquí esperando Recibido en portal)."),
+                "Marcar Recibido": st.column_config.CheckboxColumn("🏁 Marcar Recibido", default=False)
+            })
+            cols_edit_cobro = ['Costo Compra', 'Pago_Liquidado', 'Marcar Recibido', col_comentarios]
+            df_editado_cobro = st.data_editor(
+                df_por_recibir[cols_visibles],
+                column_config=config_cobro,
+                disabled=[c for c in cols_visibles if c not in cols_edit_cobro],
+                hide_index=True,
+                use_container_width=True,
+                key="ed_cobro"
+            )
+            for col in df_por_recibir.columns: 
+                if col not in df_editado_cobro.columns: df_editado_cobro[col] = df_por_recibir[col].values
             else:
-                cols_visibles = [c for c in [col_id, 'Vehiculo_Info', col_taller, col_cant, col_desc, col_origen, col_precio, col_estatus, 'Costo Compra', 'Pago_Liquidado', col_paqueteria, col_guia] + col_fecha_lista + [col_comentarios] if c in df_por_recibir.columns]
-                st.dataframe(df_por_recibir[cols_visibles], column_config=base_config, hide_index=True, use_container_width=True)
+                cols_visibles = [c for c in [col_id, 'Vehiculo_Info', col_taller, col_cant, col_desc, col_origen, col_estatus] + col_fecha_lista + [col_remision, col_paqueteria, col_guia, col_precio, 'Costo Compra', 'Pago_Liquidado', col_comentarios] if c and c in df_por_recibir.columns]
+                config_lectura = base_config.copy()
+                if col_remision and col_remision in df_por_recibir.columns:
+                    config_lectura[col_remision] = st.column_config.TextColumn("📝 Remisión", disabled=True)
+                st.dataframe(df_por_recibir[cols_visibles], column_config=config_lectura, hide_index=True, use_container_width=True)
         else:
             st.info("No hay partidas pendientes de recepción en portal para esta aseguradora.")
 

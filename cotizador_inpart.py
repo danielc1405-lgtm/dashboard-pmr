@@ -1848,9 +1848,75 @@ def extraer_fotos_cotizacion_inpart(no_cot, carpeta_destino, modo_headless=True)
             browser.close()
 
 
+def depurar_cotizaciones_cerradas_inpart(modo_headless=True):
+    print("=== DEPURANDO COTIZACIONES CERRADAS EN GNP (INPART) ===")
+    if not modo_headless and sys.platform.startswith("linux") and not os.environ.get("DISPLAY"):
+        modo_headless = True
+
+    doc = conectar_sheets()
+    cfg = cargar_configuracion_inpart(doc)
+    ws = obtener_ws_inpart(doc)
+    datos = ws.get_all_values()
+    if len(datos) <= 1:
+        print(f"ℹ️ {HOJA_INPART} está vacía.")
+        return
+
+    headers = [str(h).strip() for h in datos[0]]
+    idx_cot = headers.index("No_Cotizacion")
+    idx_val = headers.index("Validar_Envio")
+    idx_est = headers.index("Estatus_Cotizacion")
+
+    pendientes_sheet = []
+    for r_num, r in enumerate(datos[1:], start=2):
+        if len(r) > idx_est:
+            est_r = normalizar_texto(r[idx_est])
+            if est_r in ("PENDIENTE", "REVISAR FOTOS - VIN"):
+                pendientes_sheet.append((r_num, normalizar_texto(r[idx_cot])))
+
+    if not pendientes_sheet:
+        print("✅ No hay partidas pendientes por depurar en BD_COTIZACIONES_INPART.")
+        return
+
+    activas_portal = set()
+    with sync_playwright() as p:
+        browser = p.chromium.launch(headless=modo_headless, args=["--no-sandbox"])
+        ctx = browser.new_context(viewport={"width": 1366, "height": 900}, locale="es-MX")
+        page = ctx.new_page()
+        page.on("dialog", lambda d: d.accept())
+        try:
+            iniciar_sesion_inpart(page, cfg)
+            ir_a_busqueda_cotizaciones(page)
+            total_pags = leer_total_paginas_busqueda(page)
+            for num_pag in range(1, total_pags + 1):
+                if num_pag > 1:
+                    ir_a_pagina_busqueda(page, num_pag)
+                for item_c in leer_cotizaciones_en_pagina_actual(page):
+                    activas_portal.add(normalizar_texto(item_c["no_cot"]))
+        finally:
+            browser.close()
+
+    print(f"-> Cotizaciones activas ahorita en Inpart: {len(activas_portal)}")
+
+    celdas_arch = []
+    cots_archivadas = set()
+    for r_num, no_cot in pendientes_sheet:
+        if no_cot and no_cot not in activas_portal:
+            celdas_arch.append(gspread.Cell(row=r_num, col=idx_est + 1, value="HISTORIAL / CERRADA"))
+            celdas_arch.append(gspread.Cell(row=r_num, col=idx_val + 1, value="FALSE"))
+            cots_archivadas.add(no_cot)
+
+    if celdas_arch:
+        ws.update_cells(celdas_arch, value_input_option='USER_ENTERED')
+        print(f"🧹 Se archivaron {len(cots_archivadas)} cotización(es) cerrada(s) ({len(celdas_arch)//2} partidas) a HISTORIAL / CERRADA.")
+    else:
+        print("✅ Todas las cotizaciones en tu mesa siguen vigentes en Inpart.")
+
+
 if __name__ == "__main__":
     oculto = False if "--visual" in sys.argv else True
-    if "--fotos" in sys.argv:
+    if "--depurar" in sys.argv:
+        depurar_cotizaciones_cerradas_inpart(modo_headless=oculto)
+    elif "--fotos" in sys.argv:
         idx_f = sys.argv.index("--fotos")
         no_cot_arg = sys.argv[idx_f + 1] if len(sys.argv) > idx_f + 1 else ""
         carpeta_arg = sys.argv[idx_f + 2] if len(sys.argv) > idx_f + 2 else f"fotos_inpart_{no_cot_arg}"

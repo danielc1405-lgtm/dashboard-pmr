@@ -4551,23 +4551,22 @@ if st.query_params.get("vista") == "cotizador":
                     tag_vin = "⚠️ VIN | " if str(r0.get('Estatus_Cotizacion', '')).upper() == 'REVISAR FOTOS - VIN' else ""
                     mapa_etiquetas_gnp[cot_k] = f"{tag_vin}{cot_k} | {auto_c} {ano_c} — {tal_c}".strip()
 
-        # FILA 1: Extraer + Guardar Borrador + Enviar + Vista Chrome
-        cg_ext, cg_gua, cg_env, cg_mod = st.columns([1.15, 1.15, 1.15, 1.2], vertical_alignment="center")
+        # FILA 1 (HOMOLOGADA CON MULTI): 3 botones parejos + Vista Chrome
+        cg_ext, cg_dep, cg_env, cg_mod = st.columns([1.15, 1.15, 1.15, 1.2], vertical_alignment="center")
         with cg_mod:
             modo_bot_gnp = st.radio("Vista Chrome:", ["Oculto (Rápido)", "Visual (PC Local)"], horizontal=True, key="win_rad_modo_gnp")
         arg_vis_gnp = "--oculto" if "Oculto" in modo_bot_gnp else "--visual"
 
         btn_gnp_ext = cg_ext.button("🔎 1. Extraer GNP", type="primary", use_container_width=True, key="win_btn_ext_g")
-        lbl_gua_g = f"💾 2. Guardar Borrador ({n_val_gnp})" if n_val_gnp > 0 else "💾 2. Guardar Borrador"
-        btn_gnp_gua = cg_gua.button(lbl_gua_g, use_container_width=True, key="win_btn_gua_g")
-        lbl_env_g = f"🚀 3. Enviar a Inpart ({n_val_gnp})" if n_val_gnp > 0 else "🚀 3. Enviar a Inpart"
+        btn_gnp_dep = cg_dep.button("🧹 Depurar Cerradas", use_container_width=True, key="win_btn_dep_g")
+        lbl_env_g = f"🚀 2. Enviar a Inpart ({n_val_gnp})" if n_val_gnp > 0 else "🚀 2. Enviar a Inpart"
         btn_gnp_env = cg_env.button(lbl_env_g, type="primary", use_container_width=True, key="win_btn_env_g")
+        btn_gnp_gua = False
 
-        # FILA 2: Refrescar + Filtros Marca/Cotización
-        cg_ref, cg_f_mar, cg_f_cot = st.columns([0.85, 1.4, 2.25], vertical_alignment="bottom")
-        if cg_ref.button("🔄 Refrescar", use_container_width=True, key="win_btn_ref_g"):
-            leer_cotizaciones_gnp_cache.clear()
-            st.rerun()
+        # FILA 2 (HOMOLOGADA CON MULTI): Refrescar + Reporte PDF + Filtros Marca/Cotización
+        cg_ref, cg_pdf, cg_f_mar, cg_f_cot = st.columns([0.75, 0.85, 1.3, 2.0], vertical_alignment="bottom")
+        btn_ref_g = cg_ref.button("🔄 Refrescar", use_container_width=True, key="win_btn_ref_g")
+        btn_pdf_g = cg_pdf.button("📄 Reporte PDF", use_container_width=True, key="win_btn_pdf_g")
         with cg_f_mar:
             marcas_sel_gnp = st.multiselect(
                 "🏷️ Filtrar por Marca:",
@@ -4585,6 +4584,80 @@ if st.query_params.get("vista") == "cotizador":
                 disabled=df_pend_gnp.empty,
                 key="win_sel_cot_gnp"
             )
+
+        if btn_ref_g:
+            leer_cotizaciones_gnp_cache.clear()
+            st.rerun()
+
+        if btn_gnp_dep:
+            with st.spinner("Revisando Inpart para archivar cotizaciones cerradas..."):
+                try:
+                    with open("credentials.json", "w", encoding="utf-8") as f:
+                        f.write(st.secrets["google_credentials"])
+                    subprocess.run([sys.executable, "-m", "playwright", "install", "chromium"], check=False)
+                    env_dg = os.environ.copy()
+                    env_dg["PYTHONIOENCODING"] = "utf-8"
+                    res_dg = subprocess.run(
+                        [sys.executable, "-u", "cotizador_inpart.py", "--depurar", arg_vis_gnp],
+                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env_dg, encoding="utf-8", errors="replace"
+                    )
+                    st.session_state["log_cotizador_gnp"] = res_dg.stdout or f"⚠️ Sin salida (código {res_dg.returncode})."
+                    leer_cotizaciones_gnp_cache.clear()
+                finally:
+                    if os.path.exists("credentials.json"):
+                        os.remove("credentials.json")
+            st.rerun()
+
+        if btn_pdf_g:
+            try:
+                if not df_pend_gnp.empty:
+                    pdf_g = FPDF(orientation='L', unit='mm', format='A4')
+                    pdf_g.set_auto_page_break(auto=True, margin=10)
+                    pdf_g.add_page()
+                    pdf_g.set_font("Arial", 'B', 12)
+                    pdf_g.cell(0, 8, "REPORTE DE COTIZACIONES PENDIENTES GNP (INPART) - PMR HUB AI", ln=True, align='C')
+                    pdf_g.set_font("Arial", '', 8)
+                    pdf_g.cell(0, 5, f"Fecha de emision: {datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=-6))).strftime('%d/%m/%Y')}", ln=True, align='C')
+                    pdf_g.ln(4)
+
+                    pdf_g.set_fill_color(0, 51, 102)
+                    pdf_g.set_text_color(255, 255, 255)
+                    pdf_g.set_font("Arial", 'B', 8)
+                    headers_g_pdf = ['Cotizacion', 'Taller', 'Vehiculo', 'Pieza', 'Tipo', 'Costo', 'Flete', 'Final']
+                    widths_g_pdf = [25, 45, 55, 75, 22, 18, 18, 22]
+                    for h_i, h_t in enumerate(headers_g_pdf):
+                        pdf_g.cell(widths_g_pdf[h_i], 6, h_t, border=1, fill=True, align='C')
+                    pdf_g.ln()
+
+                    pdf_g.set_text_color(0, 0, 0)
+                    pdf_g.set_font("Arial", '', 7)
+                    for _, rp in df_pend_gnp.iterrows():
+                        pdf_g.cell(widths_g_pdf[0], 5, str(rp.get('No_Cotizacion', ''))[:15], border=1)
+                        pdf_g.cell(widths_g_pdf[1], 5, str(rp.get('Taller', ''))[:30], border=1)
+                        pdf_g.cell(widths_g_pdf[2], 5, f"{rp.get('Marca', '')} {rp.get('Vehiculo', '')}"[:35], border=1)
+                        pdf_g.cell(widths_g_pdf[3], 5, str(rp.get('Descripcion_Portal', ''))[:45], border=1)
+                        pdf_g.cell(widths_g_pdf[4], 5, str(rp.get('Tipo_Cotizar', ''))[:12], border=1, align='C')
+                        pdf_g.cell(widths_g_pdf[5], 5, f"${float(rp.get('Costo_Base', 0) or 0):,.0f}", border=1, align='R')
+                        pdf_g.cell(widths_g_pdf[6], 5, f"${float(rp.get('Flete_Estimado', 0) or 0):,.0f}", border=1, align='R')
+                        pdf_g.cell(widths_g_pdf[7], 5, f"${float(rp.get('Precio_Final_Enviar', 0) or 0):,.0f}", border=1, align='R')
+                        pdf_g.ln()
+
+                    with tempfile.NamedTemporaryFile(delete=False, suffix=".pdf") as tmp_pg:
+                        pdf_g.output(tmp_pg.name)
+                        with open(tmp_pg.name, "rb") as f_pg:
+                            pdf_b_g = f_pg.read()
+                    st.download_button(
+                        label="📥 Descargar PDF Generado (GNP)",
+                        data=pdf_b_g,
+                        file_name=f"Reporte_Cotizaciones_GNP_{datetime.datetime.now().strftime('%d%m%Y')}.pdf",
+                        mime="application/pdf",
+                        type="primary",
+                        key="win_dl_pdf_gnp"
+                    )
+                else:
+                    st.warning("No hay cotizaciones pendientes de GNP para generar el PDF.")
+            except Exception as e_pdf_g:
+                st.error(f"Error generando PDF GNP: {e_pdf_g}")
 
         # FILA 3: Visor de Fotos nativo (.zip de Inpart)
         if not df_pend_gnp.empty:
@@ -4773,13 +4846,14 @@ if st.query_params.get("vista") == "cotizador":
                                 )
                                 dfs_gnp_editados.append(ed_cot_g)
 
-                    cg_pie_info, cg_pie_save = st.columns([1.4, 1.6], vertical_alignment="center")
-                    cg_pie_info.caption(f"✅ **{n_val_gnp} partida(s)** listas para portal. Guarda cambios aquí y luego usa **💾 2. Guardar Borrador** o **🚀 3. Enviar a Inpart** arriba.")
-                    btn_save_gnp = cg_pie_save.form_submit_button("💾 Guardar Cambios / Recalcular Sugeridos (GNP)", type="primary", use_container_width=True)
+                    cg_p1, cg_p2, cg_p3 = st.columns(3, vertical_alignment="center")
+                    btn_save_gnp = cg_p1.form_submit_button("💾 Solo Guardar / Recalcular", use_container_width=True)
+                    btn_save_borr_gnp = cg_p2.form_submit_button("📝 Guardar Borrador en Inpart", use_container_width=True)
+                    btn_save_env_gnp = cg_p3.form_submit_button("🚀 Guardar y Enviar a Inpart", type="primary", use_container_width=True)
 
                 ed_gnp_df = pd.concat(dfs_gnp_editados) if dfs_gnp_editados else pd.DataFrame()
 
-                if btn_save_gnp and not ed_gnp_df.empty:
+                if (btn_save_gnp or btn_save_borr_gnp or btn_save_env_gnp) and not ed_gnp_df.empty:
                     with st.spinner("Guardando cambios en BD_COTIZACIONES_INPART..."):
                         headers_g = [str(h).strip() for h in datos_gnp_ui[0]]
                         celdas_g_upd = []
@@ -4850,6 +4924,13 @@ if st.query_params.get("vista") == "cotizador":
                             ws_upd_g = doc_upd_g.worksheet("BD_COTIZACIONES_INPART")
                             ws_upd_g.update_cells(celdas_g_upd, value_input_option='USER_ENTERED')
                             leer_cotizaciones_gnp_cache.clear()
+                    if btn_save_borr_gnp:
+                        n_val_gnp = max(n_val_gnp, int(ed_gnp_df['Validar_Bool'].sum()))
+                        btn_gnp_gua = True
+                    elif btn_save_env_gnp:
+                        n_val_gnp = max(n_val_gnp, int(ed_gnp_df['Validar_Bool'].sum()))
+                        btn_gnp_env = True
+                    else:
                         st.success("✅ Cambios guardados y sugeridos recalculados en GNP.")
                         time.sleep(0.5)
                         st.rerun()

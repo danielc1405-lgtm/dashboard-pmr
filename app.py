@@ -3921,21 +3921,21 @@ if st.query_params.get("vista") == "cotizador":
                     tal_s = str(r0.get('Taller', '')).strip()
                     mapa_etiquetas_sin[sin_k] = f"{sin_k} | {auto_str} {ano_s} — {tal_s}".strip()
 
-        # FILA 1: Botones principales (único botón de envío) + Vista Chrome
-        col_btn_ext, col_btn_env, col_modo_cot = st.columns([1.4, 1.6, 1.2], vertical_alignment="center")
+        # FILA 1 (HOMOLOGADA CON GNP): 3 botones parejos + Vista Chrome
+        col_btn_ext, col_btn_dep, col_btn_env, col_modo_cot = st.columns([1.15, 1.15, 1.15, 1.2], vertical_alignment="center")
         with col_modo_cot:
             modo_bot_cot = st.radio("Vista Chrome:", ["Oculto (Rápido)", "Visual (PC Local)"], horizontal=True, key="win_rad_modo_cot")
         arg_vis_cot = "--oculto" if "Oculto" in modo_bot_cot else "--visual"
 
-        btn_run_ext = col_btn_ext.button("🔎 1. Extraer Nuevas Cotizaciones", type="primary", use_container_width=True, key="win_btn_ext_m")
-        lbl_env_top = f"🚀 2. Enviar Validadas al Portal ({n_val_guardadas})" if n_val_guardadas > 0 else "🚀 2. Enviar Validadas al Portal"
+        btn_run_ext = col_btn_ext.button("🔎 1. Extraer Multi", type="primary", use_container_width=True, key="win_btn_ext_m")
+        btn_dep_m = col_btn_dep.button("🧹 Depurar Cerradas", use_container_width=True, key="win_btn_dep_m")
+        lbl_env_top = f"🚀 2. Enviar al Portal ({n_val_guardadas})" if n_val_guardadas > 0 else "🚀 2. Enviar al Portal"
         btn_run_env = col_btn_env.button(lbl_env_top, type="primary", use_container_width=True, key="win_btn_env_m")
 
-        # FILA 2 (MISMA LÍNEA): Botones secundarios a la izquierda + Filtros Marca/Siniestro a la derecha
-        c_pdf, c_ref, c_dep, c_f_mar, c_f_sin = st.columns([0.9, 0.75, 0.95, 1.15, 1.75], vertical_alignment="bottom")
-        btn_pdf_m = c_pdf.button("📄 Reporte PDF", use_container_width=True, key="win_btn_pdf_m")
+        # FILA 2 (HOMOLOGADA CON GNP): Refrescar + Filtros Marca/Siniestro anchos + PDF
+        c_ref, c_pdf, c_f_mar, c_f_sin = st.columns([0.75, 0.85, 1.3, 2.0], vertical_alignment="bottom")
         btn_ref_m = c_ref.button("🔄 Refrescar", use_container_width=True, key="win_btn_ref_m")
-        btn_dep_m = c_dep.button("🧹 Depurar Cerradas", use_container_width=True, key="win_btn_dep_m")
+        btn_pdf_m = c_pdf.button("📄 Reporte PDF", use_container_width=True, key="win_btn_pdf_m")
         with c_f_mar:
             marcas_sel = st.multiselect(
                 "🏷️ Filtrar por Marca:",
@@ -4246,10 +4246,10 @@ if st.query_params.get("vista") == "cotizador":
                                 )
                                 dfs_cot_editados.append(ed_sin_df)
 
-                    # Pie de tabla limpio: solo guardado/recálculo + contador (envío único arriba)
-                    c_pie_info, c_pie_save = st.columns([1.4, 1.6], vertical_alignment="center")
-                    c_pie_info.caption(f"✅ **{n_val_guardadas} partida(s)** validadas y guardadas. Después de guardar cambios aquí, usa **🚀 2. Enviar Validadas al Portal** arriba.")
-                    btn_save_borrador = c_pie_save.form_submit_button("💾 Guardar Cambios / Recalcular Sugeridos", type="primary", use_container_width=True)
+                # Pie de tabla: Guardar borrador o Guardar y Enviar directo sin subir
+                c_pie_save, c_pie_env = st.columns(2, vertical_alignment="center")
+                btn_save_borrador = c_pie_save.form_submit_button("💾 Solo Guardar / Recalcular", use_container_width=True)
+                btn_save_and_env = c_pie_env.form_submit_button("🚀 Guardar y Enviar al Portal", type="primary", use_container_width=True)
 
                 ed_cot_df = pd.concat(dfs_cot_editados) if dfs_cot_editados else pd.DataFrame()
 
@@ -4341,6 +4341,12 @@ if st.query_params.get("vista") == "cotizador":
                         st.success("✅ Cambios guardados y precios recalculados.")
                         time.sleep(0.5)
                         st.rerun()
+
+                if btn_save_and_env:
+                    with st.spinner("Guardando cambios antes de enviar al portal..."):
+                        guardar_cambios_win_en_sheet()
+                    n_val_guardadas = max(n_val_guardadas, int(ed_cot_df['Validar_Bool'].sum()) if not ed_cot_df.empty else 0)
+                    btn_run_env = True
         else:
             st.info("No hay cotizaciones pendientes en la mesa. Presiona **🔎 1. Extraer Nuevas Cotizaciones**.")
 

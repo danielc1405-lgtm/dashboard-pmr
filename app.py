@@ -4467,17 +4467,498 @@ if st.query_params.get("vista") == "cotizador":
                             os.remove(ruta_cred_cot)
 
     # =========================================================================
-    # PESTAÑA 2: GNP (INPART) — HOMOLOGADA + VISOR DE FOTOS INTEGRADO
+    # PESTAÑA 2: GNP (INPART) — HOMOLOGADA + CANDADO VIN + FOTOS ZIP
     # =========================================================================
     with tab_cot_gnp:
-        st.caption("1️⃣ Extrae cotizaciones activas • 2️⃣ Edita precios/orígenes con calma en la tabla • 3️⃣ Guarda o Envía al Portal.")
-        cg_1, cg_2 = st.columns([2.2, 1.0], vertical_alignment="center")
-        cg_1.info("🚧 Base lista para conectar `cotizador_inpart.py` con el mismo formato y orden de Multiasistencias.")
-        if cg_2.button("📸 Extraer / Ver Fotos GNP", type="primary", use_container_width=True, key="win_btn_fotos_gnp"):
-            st.session_state.pop('fotos_gnp_carpeta', None)
-            st.session_state.pop('fotos_gnp_pedido', None)
-            st.session_state.pop('fotos_gnp_log', None)
-            abrir_visor_fotos_inpart()
+        st.caption("1️⃣ Extrae cotizaciones activas • 2️⃣ Revisa Candado VIN y edita precios/tipo/días • 3️⃣ Guarda Borrador o Envía a Inpart.")
+
+        @st.cache_data(ttl=180)
+        def leer_cotizaciones_gnp_cache():
+            doc_g = init_connection()
+            ws_g = doc_g.worksheet("BD_COTIZACIONES_INPART")
+            return ws_g.get_all_values()
+
+        try:
+            datos_gnp_ui = leer_cotizaciones_gnp_cache()
+            df_gnp_ui = pd.DataFrame(datos_gnp_ui[1:], columns=[str(h).strip() for h in datos_gnp_ui[0]]) if len(datos_gnp_ui) > 1 else pd.DataFrame()
+        except Exception:
+            datos_gnp_ui = []
+            df_gnp_ui = pd.DataFrame()
+
+        df_pend_gnp = pd.DataFrame()
+        df_hist_gnp = pd.DataFrame()
+        marcas_disp_gnp = []
+        mapa_etiquetas_gnp = {"Todos": "📋 Todas las Cotizaciones Pendientes (0)"}
+        n_val_gnp = 0
+
+        if not df_gnp_ui.empty and 'Estatus_Cotizacion' in df_gnp_ui.columns:
+            df_gnp_ui['_GS_Row'] = df_gnp_ui.index + 2
+            df_gnp_ui = df_gnp_ui.drop_duplicates(subset=['No_Cotizacion', 'Partida_Idx'], keep='last').copy()
+
+            est_up_g = df_gnp_ui['Estatus_Cotizacion'].astype(str).str.strip().str.upper()
+            mask_act_g = est_up_g.isin(['PENDIENTE', 'REVISAR FOTOS - VIN'])
+            df_pend_gnp = df_gnp_ui[mask_act_g].copy()
+            df_hist_gnp = df_gnp_ui[~mask_act_g].copy()
+
+            if not df_pend_gnp.empty:
+                cols_num_g = [
+                    'Precio_Original', 'Precio_Generica', 'Precio_Usada', 'Precio_Historial',
+                    'Flete_Estimado', 'Dias_Entrega', 'Costo_Base', 'Margen_Pct',
+                    'Precio_Sugerido', 'Precio_Minimo', 'Precio_Libre', 'Precio_Final_Enviar'
+                ]
+                for col_n in cols_num_g:
+                    if col_n in df_pend_gnp.columns:
+                        df_pend_gnp[col_n] = pd.to_numeric(
+                            df_pend_gnp[col_n].astype(str).str.replace('$', '').str.replace(',', ''),
+                            errors='coerce'
+                        ).fillna(0.0)
+
+                df_pend_gnp['Dias_Entrega'] = df_pend_gnp['Dias_Entrega'].apply(
+                    lambda x: int(x) if int(x) in [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 20, 25, 30, 35, 40] else 7
+                )
+                df_pend_gnp['Margen_Pct'] = df_pend_gnp['Margen_Pct'].apply(
+                    lambda x: int(x) if int(x) in [15, 20, 25, 30, 35, 40, 45, 50, 60, 65, 70, 75, 80, 85, 90, 100] else 65
+                )
+                df_pend_gnp['Tipo_Cotizar'] = df_pend_gnp['Tipo_Cotizar'].astype(str).str.strip().str.upper().apply(
+                    lambda x: x if x in ['ORIGINAL', 'GENERICA', 'USADA'] else 'GENERICA'
+                )
+                df_pend_gnp['Validar_Bool'] = df_pend_gnp['Validar_Envio'].astype(str).str.upper().isin(['TRUE', 'SI', '1', 'VERDADERO'])
+                n_val_gnp = int((df_pend_gnp['Validar_Bool'] & (df_pend_gnp['Estatus_Cotizacion'].astype(str).str.upper() == 'PENDIENTE')).sum())
+
+                if 'Marca' in df_pend_gnp.columns:
+                    df_pend_gnp['_Marca_Grp'] = (
+                        df_pend_gnp['Marca'].fillna('').astype(str).str.strip().str.upper()
+                        .replace({'': 'SIN MARCA', 'NAN': 'SIN MARCA', 'NONE': 'SIN MARCA'})
+                    )
+                else:
+                    df_pend_gnp['_Marca_Grp'] = 'SIN MARCA'
+
+                marcas_disp_gnp = sorted(df_pend_gnp['_Marca_Grp'].unique().tolist())
+                mapa_etiquetas_gnp = {"Todos": f"📋 Todas las Cotizaciones Pendientes ({df_pend_gnp['No_Cotizacion'].nunique()})"}
+                for cot_k, grp_c in df_pend_gnp.groupby('No_Cotizacion', sort=False):
+                    r0 = grp_c.iloc[0]
+                    marca_c = str(r0.get('Marca', '')).strip()
+                    veh_c = str(r0.get('Vehiculo', '')).strip()
+                    auto_c = veh_c if veh_c.upper().startswith(marca_c.upper()) else f"{marca_c} {veh_c}".strip()
+                    ano_c = str(r0.get('Modelo_Ano', '')).strip()
+                    tal_c = str(r0.get('Taller', '')).strip()
+                    tag_vin = "⚠️ VIN | " if str(r0.get('Estatus_Cotizacion', '')).upper() == 'REVISAR FOTOS - VIN' else ""
+                    mapa_etiquetas_gnp[cot_k] = f"{tag_vin}{cot_k} | {auto_c} {ano_c} — {tal_c}".strip()
+
+        # FILA 1: Extraer + Guardar Borrador + Enviar + Vista Chrome
+        cg_ext, cg_gua, cg_env, cg_mod = st.columns([1.15, 1.15, 1.15, 1.2], vertical_alignment="center")
+        with cg_mod:
+            modo_bot_gnp = st.radio("Vista Chrome:", ["Oculto (Rápido)", "Visual (PC Local)"], horizontal=True, key="win_rad_modo_gnp")
+        arg_vis_gnp = "--oculto" if "Oculto" in modo_bot_gnp else "--visual"
+
+        btn_gnp_ext = cg_ext.button("🔎 1. Extraer GNP", type="primary", use_container_width=True, key="win_btn_ext_g")
+        lbl_gua_g = f"💾 2. Guardar Borrador ({n_val_gnp})" if n_val_gnp > 0 else "💾 2. Guardar Borrador"
+        btn_gnp_gua = cg_gua.button(lbl_gua_g, use_container_width=True, key="win_btn_gua_g")
+        lbl_env_g = f"🚀 3. Enviar a Inpart ({n_val_gnp})" if n_val_gnp > 0 else "🚀 3. Enviar a Inpart"
+        btn_gnp_env = cg_env.button(lbl_env_g, type="primary", use_container_width=True, key="win_btn_env_g")
+
+        # FILA 2: Refrescar + Filtros Marca/Cotización
+        cg_ref, cg_f_mar, cg_f_cot = st.columns([0.85, 1.4, 2.25], vertical_alignment="bottom")
+        if cg_ref.button("🔄 Refrescar", use_container_width=True, key="win_btn_ref_g"):
+            leer_cotizaciones_gnp_cache.clear()
+            st.rerun()
+        with cg_f_mar:
+            marcas_sel_gnp = st.multiselect(
+                "🏷️ Filtrar por Marca:",
+                options=marcas_disp_gnp,
+                default=[],
+                placeholder="Todas las marcas...",
+                disabled=df_pend_gnp.empty,
+                key="win_ms_marca_gnp"
+            )
+        with cg_f_cot:
+            cot_gnp_sel = st.selectbox(
+                "🚗 Ir a una Cotización específica (Opcional):",
+                options=list(mapa_etiquetas_gnp.keys()),
+                format_func=lambda x: mapa_etiquetas_gnp.get(x, x),
+                disabled=df_pend_gnp.empty,
+                key="win_sel_cot_gnp"
+            )
+
+        # FILA 3: Visor de Fotos nativo (.zip de Inpart)
+        if not df_pend_gnp.empty:
+            cg_ft1, cg_ft2 = st.columns([2.4, 1.0], vertical_alignment="bottom")
+            with cg_ft1:
+                opciones_fotos_g = [k for k in mapa_etiquetas_gnp.keys() if k != "Todos"]
+                idx_def_ft_g = opciones_fotos_g.index(cot_gnp_sel) if cot_gnp_sel in opciones_fotos_g else 0
+                cot_foto_g = st.selectbox(
+                    "📸 Cotización para descargar fotografías (.zip Inpart):",
+                    options=opciones_fotos_g,
+                    index=idx_def_ft_g,
+                    format_func=lambda x: mapa_etiquetas_gnp.get(x, x),
+                    key="win_sel_foto_gnp"
+                )
+            with cg_ft2:
+                btn_traer_fotos_g = st.button("📸 Descargar / Ver Fotos", use_container_width=True, key="win_btn_fotos_gnp_zip")
+
+            if btn_traer_fotos_g and cot_foto_g:
+                carpeta_ft_g = os.path.join("fotos_inpart_tmp", re.sub(r'[^A-Za-z0-9_\-]', '_', str(cot_foto_g)))
+                fotos_cache_g = os.path.isdir(carpeta_ft_g) and any(
+                    fn.lower().endswith((".jpg", ".jpeg", ".png", ".webp")) for fn in os.listdir(carpeta_ft_g)
+                )
+                if fotos_cache_g:
+                    st.session_state["cot_fotos_gnp_activa"] = str(cot_foto_g)
+                else:
+                    with st.spinner(f"Descargando ZIP de fotografías de la cotización {cot_foto_g}..."):
+                        try:
+                            with open("credentials.json", "w", encoding="utf-8") as f:
+                                f.write(st.secrets["google_credentials"])
+                            subprocess.run([sys.executable, "-m", "playwright", "install", "chromium"], check=False)
+                            env_fg = os.environ.copy()
+                            env_fg["PYTHONIOENCODING"] = "utf-8"
+                            res_fg = subprocess.run(
+                                [sys.executable, "-u", "cotizador_inpart.py", "--fotos", str(cot_foto_g), carpeta_ft_g, arg_vis_gnp],
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env_fg, encoding="utf-8", errors="replace"
+                            )
+                            st.session_state["log_cotizador_gnp"] = res_fg.stdout
+                            st.session_state["cot_fotos_gnp_activa"] = str(cot_foto_g)
+                        finally:
+                            if os.path.exists("credentials.json"):
+                                os.remove("credentials.json")
+
+            cot_ft_mostrar_g = st.session_state.get("cot_fotos_gnp_activa")
+            if cot_ft_mostrar_g:
+                carpeta_g_ver = os.path.join("fotos_inpart_tmp", re.sub(r'[^A-Za-z0-9_\-]', '_', cot_ft_mostrar_g))
+                archivos_ft_g = sorted([
+                    os.path.join(carpeta_g_ver, fn) for fn in os.listdir(carpeta_g_ver)
+                    if fn.lower().endswith((".jpg", ".jpeg", ".png", ".webp"))
+                ]) if os.path.isdir(carpeta_g_ver) else []
+
+                with st.expander(f"🖼️ Galería de Fotos — Cotización {cot_ft_mostrar_g} ({len(archivos_ft_g)} foto(s))", expanded=True):
+                    if archivos_ft_g:
+                        buf_zip_g = io.BytesIO()
+                        with zipfile.ZipFile(buf_zip_g, "w", zipfile.ZIP_DEFLATED) as zf:
+                            for r_img in archivos_ft_g:
+                                zf.write(r_img, arcname=os.path.basename(r_img))
+                        c_zg1, c_zg2 = st.columns([1.5, 1.0])
+                        c_zg1.download_button(
+                            label=f"📦 Descargar ZIP ({len(archivos_ft_g)} fotos)",
+                            data=buf_zip_g.getvalue(),
+                            file_name=f"Fotos_Inpart_{cot_ft_mostrar_g}.zip",
+                            mime="application/zip",
+                            type="primary",
+                            use_container_width=True,
+                            key=f"win_dl_zip_gnp_{cot_ft_mostrar_g}"
+                        )
+                        if c_zg2.button("❌ Cerrar Galería", use_container_width=True, key="win_btn_cerrar_gal_g"):
+                            st.session_state.pop("cot_fotos_gnp_activa", None)
+                            st.rerun()
+
+                        cols_gal_g = st.columns(3)
+                        for i_img, ruta_img in enumerate(archivos_ft_g):
+                            cols_gal_g[i_img % 3].image(ruta_img, caption=os.path.basename(ruta_img), use_container_width=True)
+                    else:
+                        st.warning(f"No se encontraron fotos descargadas para {cot_ft_mostrar_g}. Revisa la bitácora del robot abajo.")
+
+            df_vista_gnp = df_pend_gnp.copy()
+            if marcas_sel_gnp:
+                df_vista_gnp = df_vista_gnp[df_vista_gnp['_Marca_Grp'].isin(marcas_sel_gnp)].copy()
+            if cot_gnp_sel != "Todos":
+                df_vista_gnp = df_vista_gnp[df_vista_gnp['No_Cotizacion'] == cot_gnp_sel].copy()
+
+            if df_vista_gnp.empty:
+                st.warning("No hay cotizaciones de GNP que coincidan con los filtros seleccionados.")
+            else:
+                def construir_celdas_precio_link_gnp(row):
+                    q_raw = str(row.get('Busqueda_Sugerida', row.get('Descripcion_Portal', ''))).strip().upper()
+                    marca_r = str(row.get('Marca', '')).strip().upper()
+                    vin_r = str(row.get('VIN', '')).strip()
+                    pn_r = str(row.get('PartNumber', '')).strip()
+
+                    q_radec = q_raw.replace("REFLECTOR", "CUARTO REFLEJANTE").replace("REFLEJANTE", "CUARTO REFLEJANTE")
+                    q_radec = re.sub(r'\bCUARTO\s+CUARTO\b', 'CUARTO', q_radec)
+                    if marca_r:
+                        q_radec = q_radec.replace(f" {marca_r} ", " ")
+
+                    url_orig = f"https://www.google.com/search?q={urllib.parse.quote((pn_r or q_raw) + ' ' + vin_r + ' OEM original partsouq')}"
+                    url_gen = f"https://www.google.com/search?q={urllib.parse.quote('site:radec.com.mx OR site:mercadolibre.com.mx ' + q_radec)}"
+                    url_usa = f"https://listado.mercadolibre.com.mx/{urllib.parse.quote(q_raw.replace(' ', '-'))}"
+
+                    urls_fijas = [url_orig, url_gen, url_usa]
+                    res = []
+                    for idx_c, col_p in enumerate(['Precio_Original', 'Precio_Generica', 'Precio_Usada']):
+                        val_p = float(row.get(col_p, 0) or 0)
+                        res.append(f"{urls_fijas[idx_c]}#$ {val_p:,.0f}" if val_p > 0 else f"{urls_fijas[idx_c]}#$ 0")
+                    return pd.Series(res)
+
+                df_vista_gnp[['Link_Precio_Orig', 'Link_Precio_Gen', 'Link_Precio_Usa']] = df_vista_gnp.apply(construir_celdas_precio_link_gnp, axis=1)
+
+                cols_tabla_gnp = [
+                    c for c in [
+                        'Partida_Idx', 'PartNumber', 'Descripcion_Portal', 'Tipos_Disponibles',
+                        'Link_Precio_Orig', 'Link_Precio_Gen', 'Link_Precio_Usa', 'Precio_Historial',
+                        'Flete_Estimado', 'Fuente_Seleccionada', 'Tipo_Cotizar', 'Dias_Entrega',
+                        'Costo_Base', 'Margen_Pct', 'Precio_Sugerido', 'Precio_Minimo',
+                        'Precio_Libre', 'Validar_Bool'
+                    ] if c in df_vista_gnp.columns
+                ]
+
+                config_cols_gnp = {
+                    'Partida_Idx': st.column_config.NumberColumn("#", disabled=True, width="small"),
+                    'PartNumber': st.column_config.TextColumn("PartNumber", disabled=True, width="small"),
+                    'Descripcion_Portal': st.column_config.TextColumn("Pieza", disabled=True, width="medium"),
+                    'Tipos_Disponibles': st.column_config.TextColumn("Opciones", disabled=True, width="small"),
+                    'Link_Precio_Orig': st.column_config.LinkColumn("1. ORIGINAL", display_text=r"#(.*)$", disabled=True, width="small"),
+                    'Link_Precio_Gen': st.column_config.LinkColumn("2. GENÉRICA", display_text=r"#(.*)$", disabled=True, width="small"),
+                    'Link_Precio_Usa': st.column_config.LinkColumn("3. USADA", display_text=r"#(.*)$", disabled=True, width="small"),
+                    'Precio_Historial': st.column_config.NumberColumn("Hist. PMR", format="$ %.0f", disabled=True, width="small"),
+                    'Flete_Estimado': st.column_config.NumberColumn("🚚 Flete", format="$ %.0f", width="small"),
+                    'Fuente_Seleccionada': st.column_config.SelectboxColumn("Dónde Comprar", options=["ML", "EB", "RAD", "RADEC", "PARTSOUQ", "INV", "LOC", "AGEN", "AGENCIA", "MAN"], width="small"),
+                    'Tipo_Cotizar': st.column_config.SelectboxColumn("Tipo Portal", options=["ORIGINAL", "GENERICA", "USADA"], width="small"),
+                    'Dias_Entrega': st.column_config.SelectboxColumn("Días", options=[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 20, 25, 30, 35, 40], width="small"),
+                    'Costo_Base': st.column_config.NumberColumn("Costo Base", format="$ %.0f", width="small"),
+                    'Margen_Pct': st.column_config.SelectboxColumn("% Util.", options=[15, 20, 25, 30, 35, 40, 45, 50, 60, 65, 70, 75, 80, 85, 90, 100], width="small"),
+                    'Precio_Sugerido': st.column_config.NumberColumn("💡 Sugerido", format="$ %.0f", disabled=True, width="small"),
+                    'Precio_Minimo': st.column_config.NumberColumn("🛡️ Piso Min", format="$ %.0f", width="small"),
+                    'Precio_Libre': st.column_config.NumberColumn("✍️ Precio Libre", format="$ %.0f", help="Si escribes > 0 aquí, este se enviará al portal en lugar del sugerido.", width="small"),
+                    'Validar_Bool': st.column_config.CheckboxColumn("✅ Validar", default=False, width="small")
+                }
+
+                st.caption(
+                    f"📊 Mostrando **{df_vista_gnp['_Marca_Grp'].nunique()} marca(s)** | "
+                    f"**{df_vista_gnp['No_Cotizacion'].nunique()} cotización(es)** | "
+                    f"**{len(df_vista_gnp)} partida(s)** | "
+                    f"**✅ {int(df_vista_gnp['Validar_Bool'].sum())} validada(s)**"
+                )
+
+                dfs_gnp_editados = []
+                expandir_auto_g = (df_vista_gnp['_Marca_Grp'].nunique() == 1) or (cot_gnp_sel != "Todos")
+
+                with st.form("win_form_mesa_gnp", clear_on_submit=False):
+                    for marca_k, grp_marca in df_vista_gnp.groupby('_Marca_Grp', sort=True):
+                        n_cot_m = grp_marca['No_Cotizacion'].nunique()
+                        n_pzas_m = len(grp_marca)
+                        n_val_m = int(grp_marca['Validar_Bool'].sum())
+                        etq_exp_g = f"🚗 {marca_k} — {n_cot_m} cotización(es) | {n_pzas_m} partida(s) | ✅ {n_val_m} validada(s)"
+
+                        with st.expander(etq_exp_g, expanded=expandir_auto_g):
+                            for idx_c, (cot_k, grp_cot) in enumerate(grp_marca.groupby('No_Cotizacion', sort=False)):
+                                if idx_c > 0:
+                                    st.divider()
+                                r0 = grp_cot.iloc[0]
+                                marca_r0 = str(r0.get('Marca', '')).strip()
+                                veh_r0 = str(r0.get('Vehiculo', '')).strip()
+                                auto_r0 = veh_r0 if veh_r0.upper().startswith(marca_r0.upper()) else f"{marca_r0} {veh_r0}".strip()
+                                alerta_v = str(r0.get('Alerta_VIN', '')).strip()
+                                est_c0 = str(r0.get('Estatus_Cotizacion', '')).upper()
+
+                                st.markdown(
+                                    f"**🆔 Cotización `{cot_k}` (Sin: `{r0.get('Siniestro', '')}`) — 🚘 {auto_r0} ({r0.get('Modelo_Ano', '')})**  \n"
+                                    f"🔢 **VIN:** `{r0.get('VIN', '')}` | 🏢 **Taller:** {r0.get('Taller', '')} ({r0.get('Ciudad', '')}, {r0.get('Estado', '')}) | "
+                                    f"📸 **Fotos:** `{r0.get('Tiene_Fotos', '')}` | 📦 **{len(grp_cot)} partida(s)**"
+                                )
+                                if est_c0 == 'REVISAR FOTOS - VIN' or "⚠️" in alerta_v:
+                                    st.warning(f"🛑 **Candado VIN:** {alerta_v} (Si ya verificaste fotos, captura costo/precio y marca ✅ Validar para desbloquear).")
+                                elif alerta_v:
+                                    st.caption(f"✅ {alerta_v}")
+
+                                key_cot_clean = re.sub(r'[^A-Za-z0-9_]', '_', f"win_gnp_{marca_k}_{cot_k}")
+                                ed_cot_g = st.data_editor(
+                                    grp_cot[cols_tabla_gnp],
+                                    hide_index=True,
+                                    use_container_width=True,
+                                    column_config=config_cols_gnp,
+                                    key=f"ed_gnp_{key_cot_clean}"
+                                )
+                                dfs_gnp_editados.append(ed_cot_g)
+
+                    cg_pie_info, cg_pie_save = st.columns([1.4, 1.6], vertical_alignment="center")
+                    cg_pie_info.caption(f"✅ **{n_val_gnp} partida(s)** listas para portal. Guarda cambios aquí y luego usa **💾 2. Guardar Borrador** o **🚀 3. Enviar a Inpart** arriba.")
+                    btn_save_gnp = cg_pie_save.form_submit_button("💾 Guardar Cambios / Recalcular Sugeridos (GNP)", type="primary", use_container_width=True)
+
+                ed_gnp_df = pd.concat(dfs_gnp_editados) if dfs_gnp_editados else pd.DataFrame()
+
+                if btn_save_gnp and not ed_gnp_df.empty:
+                    with st.spinner("Guardando cambios en BD_COTIZACIONES_INPART..."):
+                        headers_g = [str(h).strip() for h in datos_gnp_ui[0]]
+                        celdas_g_upd = []
+
+                        def _num_seg_g(v, default=0.0):
+                            try:
+                                if v is None or pd.isna(v):
+                                    return default
+                                f_v = float(v)
+                                return default if (math.isnan(f_v) or math.isinf(f_v)) else f_v
+                            except Exception:
+                                return default
+
+                        for idx_r in ed_gnp_df.index:
+                            orig_r = df_vista_gnp.loc[idx_r]
+                            gs_r = int(orig_r['_GS_Row'])
+                            fila_ed = ed_gnp_df.loc[idx_r]
+
+                            costo_b = _num_seg_g(fila_ed['Costo_Base'], 0.0)
+                            flete_b = _num_seg_g(fila_ed['Flete_Estimado'], 0.0)
+                            margen_b = _num_seg_g(fila_ed['Margen_Pct'], 65.0)
+                            min_b = _num_seg_g(fila_ed['Precio_Minimo'], 0.0)
+                            libre_b = _num_seg_g(fila_ed['Precio_Libre'], 0.0)
+                            dias_b = int(_num_seg_g(fila_ed['Dias_Entrega'], 7))
+                            fuente_b = str(fila_ed['Fuente_Seleccionada'] or '').strip().upper()
+                            tipo_b = str(fila_ed['Tipo_Cotizar'] or 'GENERICA').strip().upper()
+                            validar_b = "TRUE" if bool(fila_ed['Validar_Bool']) else "FALSE"
+
+                            nuevo_sug = max(1000, round((costo_b + flete_b) * (1.0 + margen_b / 100.0))) if costo_b > 0 else 0
+                            if min_b == 0 and costo_b > 0:
+                                min_b = max(800, round((costo_b + flete_b) * 1.35))
+                            precio_final_env = max(1000, round(libre_b)) if libre_b > 0 else nuevo_sug
+
+                            est_actual_r = str(orig_r.get('Estatus_Cotizacion', 'PENDIENTE')).strip().upper()
+                            est_nuevo_r = "PENDIENTE" if (est_actual_r == "REVISAR FOTOS - VIN" and validar_b == "TRUE" and precio_final_env > 0) else orig_r.get('Estatus_Cotizacion', 'PENDIENTE')
+
+                            cambios_g = {
+                                'Flete_Estimado': flete_b,
+                                'Fuente_Seleccionada': fuente_b,
+                                'Tipo_Cotizar': tipo_b,
+                                'Dias_Entrega': dias_b,
+                                'Costo_Base': costo_b,
+                                'Margen_Pct': margen_b,
+                                'Precio_Sugerido': nuevo_sug,
+                                'Precio_Minimo': min_b,
+                                'Precio_Libre': libre_b,
+                                'Precio_Final_Enviar': precio_final_env,
+                                'Validar_Envio': validar_b,
+                                'Estatus_Cotizacion': est_nuevo_r
+                            }
+                            for col_k, val_k in cambios_g.items():
+                                if col_k not in headers_g:
+                                    continue
+                                orig_val = orig_r.get(col_k, '')
+                                if isinstance(val_k, (int, float)):
+                                    try:
+                                        if abs(float(orig_val) - float(val_k)) < 0.01:
+                                            continue
+                                    except Exception:
+                                        pass
+                                else:
+                                    if str(orig_val).strip().upper() == str(val_k).strip().upper():
+                                        continue
+                                celdas_g_upd.append(gspread.Cell(row=gs_r, col=headers_g.index(col_k) + 1, value=val_k))
+
+                        if celdas_g_upd:
+                            doc_upd_g = init_connection()
+                            ws_upd_g = doc_upd_g.worksheet("BD_COTIZACIONES_INPART")
+                            ws_upd_g.update_cells(celdas_g_upd, value_input_option='USER_ENTERED')
+                            leer_cotizaciones_gnp_cache.clear()
+                        st.success("✅ Cambios guardados y sugeridos recalculados en GNP.")
+                        time.sleep(0.5)
+                        st.rerun()
+        else:
+            st.info("No hay cotizaciones pendientes de GNP en la mesa. Presiona **🔎 1. Extraer GNP**.")
+
+        # BITÁCORA EN VIVO GNP
+        with st.expander("🖥️ Ver Bitácora de Ejecución en Vivo (Robot GNP Inpart)", expanded=False):
+            consola_gnp_vivo = st.empty()
+            consola_gnp_vivo.code(st.session_state.get('log_cotizador_gnp', 'Esperando orden de ejecución...'))
+
+        # HISTORIAL GNP
+        if not df_hist_gnp.empty:
+            with st.expander(f"📊 Historial GNP ({len(df_hist_gnp)} partidas) — Marca para regresar a la mesa", expanded=False):
+                df_hist_g_v = df_hist_gnp.copy()
+                df_hist_g_v['Reenviar_Bool'] = False
+                cols_hg = [
+                    c for c in [
+                        'Reenviar_Bool', 'Fecha_Extraccion', 'No_Cotizacion', 'Marca', 'Vehiculo',
+                        'Modelo_Ano', 'Taller', 'Descripcion_Portal', 'Tipo_Cotizar',
+                        'Precio_Final_Enviar', 'Estatus_Cotizacion'
+                    ] if c in df_hist_g_v.columns
+                ]
+                ed_hg = st.data_editor(
+                    df_hist_g_v[cols_hg],
+                    hide_index=True,
+                    use_container_width=True,
+                    column_config={
+                        'Reenviar_Bool': st.column_config.CheckboxColumn("🔄 Regresar", default=False, width="small"),
+                        'Precio_Final_Enviar': st.column_config.TextColumn("Precio", disabled=True),
+                        'Descripcion_Portal': st.column_config.TextColumn("Pieza", disabled=True)
+                    },
+                    disabled=[c for c in cols_hg if c != 'Reenviar_Bool'],
+                    key="win_editor_hist_gnp"
+                )
+                sel_rev_g = ed_hg[ed_hg['Reenviar_Bool'] == True]
+                if not sel_rev_g.empty:
+                    if st.button("♻️ Regresar Seleccionadas a PENDIENTE", type="primary", key="win_btn_rev_gnp"):
+                        with st.spinner("Regresando partidas a la mesa GNP..."):
+                            doc_rg = init_connection()
+                            ws_rg = doc_rg.worksheet("BD_COTIZACIONES_INPART")
+                            headers_rg = [str(h).strip() for h in datos_gnp_ui[0]]
+                            idx_est_rg = headers_rg.index("Estatus_Cotizacion") + 1
+                            idx_val_rg = headers_rg.index("Validar_Envio") + 1
+                            celdas_rg = []
+                            for idx_sel in sel_rev_g.index:
+                                gs_row_rg = int(df_hist_gnp.loc[idx_sel, '_GS_Row'])
+                                celdas_rg.append(gspread.Cell(row=gs_row_rg, col=idx_est_rg, value="PENDIENTE"))
+                                celdas_rg.append(gspread.Cell(row=gs_row_rg, col=idx_val_rg, value="TRUE"))
+                            if celdas_rg:
+                                ws_rg.update_cells(celdas_rg, value_input_option='USER_ENTERED')
+                                leer_cotizaciones_gnp_cache.clear()
+                                st.success("✅ Partida(s) devuelta(s) a la mesa GNP.")
+                                time.sleep(0.5)
+                                st.rerun()
+
+        # EVIDENCIAS VISUALES INPART
+        evidencias_gnp = sorted([f for f in os.listdir('.') if f.startswith('evidencia_inpart_') and f.endswith('.png')])
+        if evidencias_gnp:
+            with st.expander(f"📸 Ver Evidencias de Chrome en Inpart ({len(evidencias_gnp)} captura(s))", expanded=False):
+                if st.button("🧹 Limpiar Evidencias GNP", key="win_btn_limpiar_ev_gnp"):
+                    for f_ev in evidencias_gnp:
+                        if os.path.exists(f_ev):
+                            os.remove(f_ev)
+                    st.rerun()
+                cols_ev_g = st.columns(2)
+                for i_ev, f_ev in enumerate(evidencias_gnp[-6:]):
+                    cols_ev_g[i_ev % 2].image(f_ev, caption=f_ev, use_container_width=True)
+
+        # EJECUCIÓN DE EXTRACCIÓN / GUARDAR BORRADOR / ENVIAR EN VIVO
+        if btn_gnp_ext or btn_gnp_gua or btn_gnp_env:
+            if (btn_gnp_gua or btn_gnp_env) and n_val_gnp == 0:
+                st.warning("⚠️ No hay partidas guardadas como ✅ Validar en estatus PENDIENTE. Márcalas en la tabla y dale primero a **💾 Guardar Cambios / Recalcular Sugeridos (GNP)**.")
+            else:
+                cmd_gnp = [sys.executable, "-u", "cotizador_inpart.py", arg_vis_gnp]
+                if btn_gnp_gua:
+                    cmd_gnp.insert(3, "--guardar")
+                elif btn_gnp_env:
+                    cmd_gnp.insert(3, "--enviar")
+
+                with st.spinner("Ejecutando robot GNP (Inpart) en vivo..."):
+                    try:
+                        with open("credentials.json", "w", encoding="utf-8") as f:
+                            f.write(st.secrets["google_credentials"])
+                        subprocess.run([sys.executable, "-m", "playwright", "install", "chromium"], check=False)
+
+                        env_g = os.environ.copy()
+                        env_g["PYTHONIOENCODING"] = "utf-8"
+                        env_g["PYTHONUNBUFFERED"] = "1"
+
+                        proc_g = subprocess.Popen(
+                            cmd_gnp,
+                            stdout=subprocess.PIPE,
+                            stderr=subprocess.STDOUT,
+                            text=True,
+                            bufsize=1,
+                            env=env_g,
+                            encoding="utf-8",
+                            errors="replace"
+                        )
+                        lineas_g = []
+                        for linea_g in iter(proc_g.stdout.readline, ''):
+                            if not linea_g:
+                                break
+                            lineas_g.append(linea_g)
+                            consola_gnp_vivo.code("".join(lineas_g))
+
+                        proc_g.stdout.close()
+                        proc_g.wait()
+                        st.session_state['log_cotizador_gnp'] = "".join(lineas_g)
+                        leer_cotizaciones_gnp_cache.clear()
+                        st.rerun()
+                    finally:
+                        if os.path.exists("credentials.json"):
+                            os.remove("credentials.json")
 
     st.stop()
 

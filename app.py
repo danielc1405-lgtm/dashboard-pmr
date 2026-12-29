@@ -1947,8 +1947,8 @@ def depurar_adjuntos_antiguos_chat(ws_img, dias_vigencia=7, dias_post_cierre=15)
             ws_img.update(range_name="A1", values=vigentes, value_input_option="RAW")
     except Exception:
         pass
-            if conservar:
-                vigentes.append(r)
+        if conservar:
+            vigentes.append(r)
 
         if hubo_borrados:
             ws_img.clear()

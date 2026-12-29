@@ -303,13 +303,13 @@ opciones_menu = [
     "📦 Inventario", "📝 Remisiones", "🧾 Facturación", "🚚 Rutas", "Precios Promedio", "🔍 Consultas", "🛠️ Cuartel General"
 ]   
 
-# --- FUNCIÓN DE LA VENTANA EMERGENTE (POP-UP CON LANZADOR DE BOTS Y CENTRO DE REPORTERÍA) ---
-@st.dialog("🖥️ Cuartel General Flotante PMR", width="large")
+# --- FUNCIÓN DE LA VENTANA INDEPENDIENTE (LANZADOR DE BOTS Y CENTRO DE REPORTERÍA) ---
 def abrir_popup_monitor():
     import html
     import subprocess
     import sys
 
+    st.markdown("### 🖥️ Cuartel General PMR")
     tab_bots, tab_reporte = st.tabs(["🤖 Monitor y Lanzador de Bots", "📊 Centro de Reportería"])
 
     with tab_bots:
@@ -1514,6 +1514,13 @@ def abrir_popup_monitor():
             else:
                 st.warning("No hay datos disponibles para calcular los tiempos.")
 
+# ==============================================================================
+# === MODO VENTANA INDEPENDIENTE: CUARTEL GENERAL (?vista=cuartel) ===
+# ==============================================================================
+if st.query_params.get("vista") == "cuartel":
+    abrir_popup_monitor()
+    st.stop()
+
 # Encabezado estructurado en 2 niveles: Logo a la izquierda | Menú arriba y Controles abajo a la derecha
 col_logo, col_derecha = st.columns([1.15, 8.85], vertical_alignment="center")
 
@@ -1541,8 +1548,12 @@ with col_btn_ref:
         st.rerun()
 
 with col_btn_pop:
-    if st.button("🖥️", help="Abrir Pop-up con Estatus Crítico y Consola Matrix", use_container_width=True):
-        abrir_popup_monitor()
+    st.link_button(
+        "🖥️",
+        url="?vista=cuartel",
+        help="Abrir Cuartel General (Bots y Reportería) en ventana independiente",
+        use_container_width=True
+    )
 
 # ==============================================================================
 # === [SISTEMA DE TAREAS Y DIRECTORIO FUNCIONALES] ===

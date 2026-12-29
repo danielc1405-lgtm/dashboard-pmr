@@ -1548,9 +1548,11 @@ with col_btn_ref:
         st.rerun()
 
 with col_btn_pop:
+    import urllib.parse
+    usr_q_pop = urllib.parse.quote(str(st.session_state.get('usuario_actual', '')))
     st.link_button(
         "🖥️",
-        url="?vista=cuartel",
+        url=f"?vista=cuartel&usr={usr_q_pop}",
         help="Abrir Cuartel General (Bots y Reportería) en ventana independiente",
         use_container_width=True
     )

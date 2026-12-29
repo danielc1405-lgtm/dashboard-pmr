@@ -1666,14 +1666,33 @@ def extraer_ultimo_evento_chat(row):
 
     return dt_ult, hora_corta, autor_ult
 
+def parsear_snooze_chat(row):
+    """Devuelve (esta_dormido, fecha_snooze_date) si el Status es 'Pospuesto|YYYY-MM-DD'."""
+    st_raw = str(row.get('Status', '')).strip()
+    if not st_raw.lower().startswith('pospuesto|'):
+        return False, None
+    try:
+        f_txt = st_raw.split('|', 1)[1].strip()[:10]
+        f_snz = datetime.date.fromisoformat(f_txt)
+        tz_mx_s = datetime.timezone(datetime.timedelta(hours=-6))
+        hoy_s = datetime.datetime.now(tz_mx_s).date()
+        return (hoy_s < f_snz), f_snz
+    except Exception:
+        return False, None
+
 def requiere_atencion_chat(row, usuario, grupos_identidad=None):
-    """True si el chat está activo y el último mensaje fue enviado por otra persona."""
+    """True si el chat está activo y requiere atención, o si un Snooze ya llegó a su fecha."""
     st_v = str(row.get('Status', '')).strip().lower()
-    if st_v not in ['pendiente', 'resuelto']:
-        return False
     soy_emi = es_mismo_usuario(usuario, row.get('Emisor', ''), grupos_identidad)
     soy_rec = usuario_en_lista(usuario, row.get('Receptor', ''), grupos_identidad)
     if not (soy_emi or soy_rec):
+        return False
+
+    if st_v.startswith('pospuesto|'):
+        esta_dormido, _ = parsear_snooze_chat(row)
+        return not esta_dormido
+
+    if st_v not in ['pendiente', 'resuelto']:
         return False
     _, _, ult_autor = extraer_ultimo_evento_chat(row)
     if ult_autor:
@@ -1859,12 +1878,39 @@ def cargar_fotos_chat_sheets():
         pass
     return mapa_adjuntos
 
-def depurar_adjuntos_antiguos_chat(ws_img, dias_vigencia=5):
-    """Elimina automáticamente de BD_CHAT_IMAGENES cualquier archivo con 5 o más días de antigüedad."""
+def depurar_adjuntos_antiguos_chat(ws_img, dias_vigencia=7, dias_post_cierre=15):
+    """Conserva adjuntos mientras la tarea siga abierta/pospuesta + 15 días tras finalizar; QR de Rutas duran 7 días."""
     try:
         filas = ws_img.get_all_values()
         if len(filas) <= 1:
             return
+
+        # Consultar tareas para proteger adjuntos activos y medir cierre de finalizados
+        try:
+            df_t_dep, _ = leer_tareas_normalizadas()
+        except Exception:
+            return  # Si falla lectura de tareas, no borrar nada por seguridad
+
+        ids_abiertas = set()
+        cierre_por_id = {}
+        if not df_t_dep.empty:
+            for _, rt in df_t_dep.iterrows():
+                txt_t = f"{rt.get('Instruccion', '')} {rt.get('Respuesta', '')}"
+                ids_en_chat = {m.upper() for m in re.findall(r'\[(?:FOTO|DOC):([A-Za-z0-9]+)', txt_t, flags=re.IGNORECASE)}
+                if not ids_en_chat:
+                    continue
+                st_t = str(rt.get('Status', '')).strip().lower()
+                if st_t == 'eliminado':
+                    continue
+                if st_t != 'finalizado':
+                    ids_abiertas.update(ids_en_chat)
+                else:
+                    dt_cierre, _, _ = extraer_ultimo_evento_chat(rt)
+                    for id_c in ids_en_chat:
+                        prev_dt = cierre_por_id.get(id_c)
+                        if prev_dt is None or dt_cierre > prev_dt:
+                            cierre_por_id[id_c] = dt_cierre
+
         tz_mx_d = datetime.timezone(datetime.timedelta(hours=-6))
         ahora_d = datetime.datetime.now(tz_mx_d).replace(tzinfo=None)
         encabezado = filas[0]
@@ -1874,9 +1920,17 @@ def depurar_adjuntos_antiguos_chat(ws_img, dias_vigencia=5):
         for r in filas[1:]:
             if not any(str(x).strip() for x in r):
                 continue
+            id_adj = str(r[0]).strip().upper()
             f_str = str(r[1]).strip() if len(r) > 1 else ""
             conservar = True
-            if f_str:
+
+            if id_adj in ids_abiertas:
+                conservar = True
+            elif id_adj in cierre_por_id:
+                if (ahora_d - cierre_por_id[id_adj]).days >= dias_post_cierre:
+                    conservar = False
+                    hubo_borrados = True
+            elif f_str:
                 try:
                     dt_f = datetime.datetime.strptime(f_str[:16], "%d/%m/%Y %H:%M")
                     if (ahora_d - dt_f).days >= dias_vigencia:
@@ -1884,6 +1938,15 @@ def depurar_adjuntos_antiguos_chat(ws_img, dias_vigencia=5):
                         hubo_borrados = True
                 except Exception:
                     pass
+
+            if conservar:
+                vigentes.append(r)
+
+        if hubo_borrados:
+            ws_img.clear()
+            ws_img.update(range_name="A1", values=vigentes, value_input_option="RAW")
+    except Exception:
+        pass
             if conservar:
                 vigentes.append(r)
 
@@ -1948,7 +2011,7 @@ def guardar_adjunto_chat_en_sheet(archivo_bytes, nombre_archivo, autor, depurar=
 
     # Depuración automática de archivos con 5+ días de antigüedad (1 vez por lote)
     if depurar:
-        depurar_adjuntos_antiguos_chat(ws_img, dias_vigencia=5)
+        depurar_adjuntos_antiguos_chat(ws_img, dias_vigencia=7, dias_post_cierre=15)
 
     primera_fila = ws_img.row_values(1)
     if not primera_fila:
@@ -2843,6 +2906,7 @@ def renderizar_widget_tareas_flotante():
             lista_siniestros = []
 
         chats_activos = pd.DataFrame()
+        chats_pospuestos = pd.DataFrame()
         chats_finalizados = pd.DataFrame()
         n_atencion = 0
 
@@ -2853,8 +2917,15 @@ def renderizar_widget_tareas_flotante():
             )
             df_mios = df_tareas[mask_mios].copy()
             if not df_mios.empty:
-                chats_activos = df_mios[df_mios['Status'].astype(str).str.strip().str.lower().isin(['pendiente', 'resuelto'])].copy()
-                chats_finalizados = df_mios[df_mios['Status'].astype(str).str.strip().str.lower() == 'finalizado'].copy()
+                snz_info = df_mios.apply(parsear_snooze_chat, axis=1)
+                df_mios['_dormido'] = [x[0] for x in snz_info]
+                df_mios['_fecha_snz'] = [x[1] for x in snz_info]
+                st_low = df_mios['Status'].astype(str).str.strip().str.lower()
+
+                chats_pospuestos = df_mios[df_mios['_dormido'] == True].copy()
+                mask_act_real = st_low.isin(['pendiente', 'resuelto']) | (st_low.str.startswith('pospuesto|') & (df_mios['_dormido'] == False))
+                chats_activos = df_mios[mask_act_real].copy()
+                chats_finalizados = df_mios[st_low == 'finalizado'].copy()
 
                 if not chats_activos.empty:
                     eventos_ch = chats_activos.apply(extraer_ultimo_evento_chat, axis=1)
@@ -2867,7 +2938,8 @@ def renderizar_widget_tareas_flotante():
                     n_atencion = int((chats_activos['_prio'] == 0).sum())
 
         lbl_chats = f"💬 Chats ({n_atencion} nuevos)" if n_atencion > 0 else f"💬 Chats Activos ({len(chats_activos)})"
-        tabs_tareas = st.tabs([lbl_chats, "➕ Nuevo Chat / Tarea", f"📁 Finalizados ({len(chats_finalizados)})"])
+        lbl_posp = f"⏰ Pospuestos ({len(chats_pospuestos)})"
+        tabs_tareas = st.tabs([lbl_chats, "➕ Nuevo Chat / Tarea", f"📁 Finalizados ({len(chats_finalizados)})", lbl_posp])
 
         st.markdown("""
             <style>
@@ -3055,14 +3127,61 @@ def renderizar_widget_tareas_flotante():
                     es_grupo_h = ("," in rec_raw_h)
                     lbl_rec_h = "👥 <b>Grupo:</b>" if es_grupo_h else "🎯 <b>Para:</b>"
 
-                    st.markdown(
-                        f'<div style="background-color:#1F2C34; padding:8px 12px; border-radius:8px; margin-bottom:4px; border-left:4px solid #00A884;">'
-                        f'<div style="font-size:0.9rem; font-weight:700; color:#E9EDEF;">🚗 {ref_completa_chat}</div>'
-                        f'<div style="font-size:0.75rem; color:#8696A0;">'
-                        f'👤 <b>Emisor:</b> {row_activa.get("Emisor", "N/A")}  |  {lbl_rec_h} {rec_raw_h}  |  📌 <b>Estatus:</b> {st_chat.upper()}{html_taller_chat}'
-                        f'</div></div>',
-                        unsafe_allow_html=True
-                    )
+                    def posponer_chat_cb(row_act, fecha_obj):
+                        tz_mx_p = datetime.timezone(datetime.timedelta(hours=-6))
+                        ahora_p = datetime.datetime.now(tz_mx_p).strftime("%d/%m/%Y %H:%M")
+                        hist_prev_p = str(row_act.get('Respuesta', '')).strip()
+                        linea_p = f"[{ahora_p}] {usuario_activo_real}: ⏰ Pospuesto hasta {fecha_obj.strftime('%d/%m/%Y')}"
+                        hist_final_p = f"{hist_prev_p}\n{linea_p}".strip() if hist_prev_p else linea_p
+                        ws_t = doc.worksheet("Gestor_Tareas")
+                        actualizar_tarea_en_sheet(ws_t, headers_tareas, row_act, f"Pospuesto|{fecha_obj.strftime('%Y-%m-%d')}", hist_final_p)
+                        leer_tareas_normalizadas.clear()
+                        st.session_state.pop('chat_activo_gs_row', None)
+                        st.toast(f"⏰ Recordatorio programado para el {fecha_obj.strftime('%d/%m/%Y')}", icon="⏰")
+
+                    st_display_h = "⏰ RECORDATORIO HOY" if st_chat.startswith("pospuesto|") else st_chat.upper()
+                    borde_hdr_h = "#F59E0B" if st_chat.startswith("pospuesto|") else "#00A884"
+
+                    c_hdr_act, c_btn_snz = st.columns([4.35, 1.05], vertical_alignment="center")
+                    with c_hdr_act:
+                        st.markdown(
+                            f'<div style="background-color:#1F2C34; padding:8px 12px; border-radius:8px; margin-bottom:4px; border-left:4px solid {borde_hdr_h};">'
+                            f'<div style="font-size:0.9rem; font-weight:700; color:#E9EDEF;">🚗 {ref_completa_chat}</div>'
+                            f'<div style="font-size:0.75rem; color:#8696A0;">'
+                            f'👤 <b>Emisor:</b> {row_activa.get("Emisor", "N/A")}  |  {lbl_rec_h} {rec_raw_h}  |  📌 <b>Estatus:</b> {st_display_h}{html_taller_chat}'
+                            f'</div></div>',
+                            unsafe_allow_html=True
+                        )
+                    with c_btn_snz:
+                        with st.popover("⏰ Posponer", use_container_width=True):
+                            tz_mx_snz = datetime.timezone(datetime.timedelta(hours=-6))
+                            hoy_snz = datetime.datetime.now(tz_mx_snz).date()
+                            manana_snz = hoy_snz + datetime.timedelta(days=1)
+                            en3_snz = hoy_snz + datetime.timedelta(days=3)
+                            dias_lunes = (7 - hoy_snz.weekday()) % 7 or 7
+                            lunes_snz = hoy_snz + datetime.timedelta(days=dias_lunes)
+
+                            st.caption("Dormir chat y recordar en:")
+                            cs1, cs2 = st.columns(2)
+                            cs1.button("Mañana", key=f"snz_1d_{chat_sel_row}", use_container_width=True, on_click=posponer_chat_cb, args=(row_activa, manana_snz))
+                            cs2.button("En 3 días", key=f"snz_3d_{chat_sel_row}", use_container_width=True, on_click=posponer_chat_cb, args=(row_activa, en3_snz))
+                            st.button(f"Próx. lunes ({lunes_snz.strftime('%d/%m')})", key=f"snz_lun_{chat_sel_row}", use_container_width=True, on_click=posponer_chat_cb, args=(row_activa, lunes_snz))
+
+                            f_custom_snz = st.date_input(
+                                "O elige fecha exacta:",
+                                value=lunes_snz,
+                                min_value=manana_snz,
+                                format="DD/MM/YYYY",
+                                key=f"snz_cal_{chat_sel_row}"
+                            )
+                            st.button(
+                                "✅ Programar fecha",
+                                key=f"snz_ok_{chat_sel_row}",
+                                type="primary",
+                                use_container_width=True,
+                                on_click=posponer_chat_cb,
+                                args=(row_activa, f_custom_snz)
+                            )
 
                     with st.container(border=False, key="pmr_chat_msgs_box"):
                         renderizar_hilo_chat(row_activa, usuario_activo_real, grupos_identidad)
@@ -3102,8 +3221,13 @@ def renderizar_widget_tareas_flotante():
                             st.session_state[v_key] = st.session_state.get(v_key, 0) + 1
 
                     def finalizar_chat_cb(row_act):
+                        tz_mx_f = datetime.timezone(datetime.timedelta(hours=-6))
+                        ahora_f = datetime.datetime.now(tz_mx_f).strftime("%d/%m/%Y %H:%M")
+                        hist_prev_f = str(row_act.get('Respuesta', '')).strip()
+                        linea_f = f"[{ahora_f}] {usuario_activo_real}: 🏁 Conversación finalizada"
+                        hist_final_f = f"{hist_prev_f}\n{linea_f}".strip() if hist_prev_f else linea_f
                         ws_t = doc.worksheet("Gestor_Tareas")
-                        actualizar_tarea_en_sheet(ws_t, headers_tareas, row_act, "Finalizado", str(row_act.get('Respuesta', '')).strip())
+                        actualizar_tarea_en_sheet(ws_t, headers_tareas, row_act, "Finalizado", hist_final_f)
                         leer_tareas_normalizadas.clear()
 
                     def enviar_sticker_pc_cb(row_act, soy_emi, clave_st):
@@ -3489,6 +3613,102 @@ def renderizar_widget_tareas_flotante():
                     renderizar_adjuntos_chat_nativo(row_fin, key_prefix="fin")
             else:
                 st.info("No hay conversaciones finalizadas en el archivo.")
+
+        # --- TAB 4: CHATS POSPUESTOS (SNOOZE) ---
+        with tabs_tareas[3]:
+            if not chats_pospuestos.empty:
+                chats_posp_ord = chats_pospuestos.sort_values(by=['_fecha_snz', 'GS_Row'], ascending=[True, False])
+                col_lista_posp, col_ventana_posp = st.columns([1.35, 2.65], gap="medium")
+
+                def seleccionar_posp_cb(gs_id):
+                    st.session_state['chat_posp_gs_row'] = gs_id
+
+                ids_posp = chats_posp_ord['GS_Row'].tolist()
+                if 'chat_posp_gs_row' not in st.session_state or st.session_state['chat_posp_gs_row'] not in ids_posp:
+                    st.session_state['chat_posp_gs_row'] = ids_posp[0]
+
+                with col_lista_posp:
+                    st.markdown(f"##### ⏰ Pospuestos ({len(ids_posp)})")
+                    with st.container(height=580, border=True, key="pmr_lista_posp_scroll"):
+                        for gs_p in ids_posp:
+                            fila_p = chats_posp_ord[chats_posp_ord['GS_Row'] == gs_p].iloc[0]
+                            ref_p = str(fila_p.get('Siniestro / Taller / Piezas', 'General')).strip()
+                            f_snz_p = fila_p.get('_fecha_snz')
+                            f_snz_lbl = f_snz_p.strftime('%d/%m/%Y') if f_snz_p else ""
+
+                            if ref_p.lower().startswith("general"):
+                                tit_p = ref_p.replace("General:", "").replace("GENERAL:", "").strip() or "Tema General"
+                                l1_p = f"⏰ {tit_p[:28]}"
+                            else:
+                                partes_p = [p.strip() for p in ref_p.split("|")]
+                                id_s_p = partes_p[0].removesuffix('.0')
+                                info_p = mapa_info_sin.get(id_s_p.upper(), {})
+                                fb_p = partes_p[1] if (len(partes_p) > 1 and not partes_p[1].startswith("⚙️")) else ""
+                                auto_p = acortar_auto_chat(info_p.get("marca", ""), info_p.get("modelo", ""), fb_p)
+                                tall_p = acortar_taller_chat(info_p.get("taller", ""))
+                                l1_p = "⏰ " + " · ".join([b for b in [id_s_p, auto_p, tall_p] if b])
+
+                            quienes_p = formatear_participantes_corto(fila_p.get('Emisor', ''), fila_p.get('Receptor', ''), usuario_activo_real, grupos_identidad)
+                            l2_p = f"📅 {f_snz_lbl} · {quienes_p}"
+                            st.button(
+                                f"{l1_p}\n{l2_p}",
+                                key=f"sel_posp_btn_{gs_p}",
+                                type="primary" if st.session_state['chat_posp_gs_row'] == gs_p else "secondary",
+                                use_container_width=True,
+                                on_click=seleccionar_posp_cb,
+                                args=(gs_p,)
+                            )
+
+                with col_ventana_posp:
+                    chat_posp_sel = st.session_state['chat_posp_gs_row']
+                    row_posp = chats_posp_ord[chats_posp_ord['GS_Row'] == chat_posp_sel].iloc[0]
+                    f_snz_act = row_posp.get('_fecha_snz')
+                    f_snz_txt = f_snz_act.strftime('%d/%m/%Y') if f_snz_act else "N/A"
+
+                    def despertar_chat_cb(row_p):
+                        tz_mx_d = datetime.timezone(datetime.timedelta(hours=-6))
+                        ahora_d = datetime.datetime.now(tz_mx_d).strftime("%d/%m/%Y %H:%M")
+                        hist_prev_d = str(row_p.get('Respuesta', '')).strip()
+                        linea_d = f"[{ahora_d}] {usuario_activo_real}: 🔔 Recordatorio reactivado manualmente"
+                        hist_final_d = f"{hist_prev_d}\n{linea_d}".strip() if hist_prev_d else linea_d
+                        ws_t = doc.worksheet("Gestor_Tareas")
+                        actualizar_tarea_en_sheet(ws_t, headers_tareas, row_p, "Pendiente", hist_final_d)
+                        leer_tareas_normalizadas.clear()
+                        st.session_state['chat_activo_gs_row'] = row_p['GS_Row']
+                        st.session_state.pop('chat_posp_gs_row', None)
+                        st.toast("🔔 Chat regresado a Chats Activos", icon="💬")
+
+                    ref_completa_p = str(row_posp.get("Siniestro / Taller / Piezas", "General")).strip()
+                    id_sin_p = ref_completa_p.split("|")[0].strip().upper()
+                    if id_sin_p.endswith('.0'):
+                        id_sin_p = id_sin_p[:-2]
+                    taller_p = mapa_taller_sin.get(id_sin_p, "")
+                    html_taller_p = f'  |  🏢 <b>Taller:</b> <span style="color:#E9EDEF; font-weight:600;">{taller_p}</span>' if taller_p else ""
+
+                    c_hdr_p, c_btn_desp = st.columns([4.1, 1.25], vertical_alignment="center")
+                    with c_hdr_p:
+                        st.markdown(
+                            f'<div style="background-color:#1F2C34; padding:10px 14px; border-radius:8px; margin-bottom:4px; border-left:4px solid #F59E0B;">'
+                            f'<div style="font-size:0.95rem; font-weight:700; color:#E9EDEF;">⏰ {ref_completa_p}</div>'
+                            f'<div style="font-size:0.78rem; color:#8696A0;">'
+                            f'📅 <b>Despierta:</b> <span style="color:#F59E0B; font-weight:700;">{f_snz_txt}</span>  |  👤 <b>Emisor:</b> {row_posp.get("Emisor", "N/A")}  |  🎯 <b>Para:</b> {row_posp.get("Receptor", "N/A")}{html_taller_p}'
+                            f'</div></div>',
+                            unsafe_allow_html=True
+                        )
+                    with c_btn_desp:
+                        st.button(
+                            "🔔 Despertar ahora",
+                            key=f"btn_desp_posp_{chat_posp_sel}",
+                            type="primary",
+                            use_container_width=True,
+                            on_click=despertar_chat_cb,
+                            args=(row_posp,)
+                        )
+
+                    renderizar_hilo_chat(row_posp, usuario_activo_real, grupos_identidad)
+                    renderizar_adjuntos_chat_nativo(row_posp, key_prefix="posp")
+            else:
+                st.info("No tienes recordatorios pospuestos por el momento.")
 
 # ==============================================================================
 # === MODO VENTANA INDEPENDIENTE DE TAREAS (?vista=tareas) + AVISO SONORO ===

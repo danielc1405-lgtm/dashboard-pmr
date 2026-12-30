@@ -4479,10 +4479,12 @@ if st.query_params.get("vista") == "cotizador":
                                 )
                                 dfs_cot_editados.append(ed_sin_df)
 
-                # Pie de tabla: Guardar borrador o Guardar y Enviar directo sin subir
-                c_pie_save, c_pie_env = st.columns(2, vertical_alignment="center")
-                btn_save_borrador = c_pie_save.button("💾 Solo Guardar / Recalcular", use_container_width=True, key="btn_save_borrador_multi")
-                btn_save_and_env = c_pie_env.form_submit_button("🚀 Guardar y Enviar al Portal", type="primary", use_container_width=True)
+                    # Pie de tabla: ADENTRO del st.form (misma sangría que 'for marca_k')
+                    c_pie_save, c_pie_env = st.columns(2, vertical_alignment="center")
+                    with c_pie_save:
+                        btn_save_borrador = st.form_submit_button("💾 Solo Guardar / Recalcular", use_container_width=True)
+                    with c_pie_env:
+                        btn_save_and_env = st.form_submit_button("🚀 Guardar y Enviar al Portal", type="primary", use_container_width=True)
 
                 ed_cot_df = pd.concat(dfs_cot_editados) if dfs_cot_editados else pd.DataFrame()
 

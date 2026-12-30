@@ -4481,7 +4481,7 @@ if st.query_params.get("vista") == "cotizador":
 
                 # Pie de tabla: Guardar borrador o Guardar y Enviar directo sin subir
                 c_pie_save, c_pie_env = st.columns(2, vertical_alignment="center")
-                btn_save_borrador = c_pie_save.form_submit_button("💾 Solo Guardar / Recalcular", use_container_width=True)
+                btn_save_borrador = c_pie_save.button("💾 Solo Guardar / Recalcular", use_container_width=True, key="btn_save_borrador_multi")
                 btn_save_and_env = c_pie_env.form_submit_button("🚀 Guardar y Enviar al Portal", type="primary", use_container_width=True)
 
                 ed_cot_df = pd.concat(dfs_cot_editados) if dfs_cot_editados else pd.DataFrame()
